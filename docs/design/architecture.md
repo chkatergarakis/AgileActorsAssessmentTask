@@ -9,11 +9,14 @@
 
 ## 1. Architectural shape
 
-A single ASP.NET Core Web API project, organised by concern into folders. One project
-(not Core/Infrastructure/Api split) keeps the assessment easy to read and run while the
-folder boundaries still show clean separation. Adding a provider = add one
-`ISourceProvider` implementation + register it in DI; **no controller or aggregator
-change** (the "easy to add an API" requirement).
+A single ASP.NET Core Web API project (ADR-0002), organised into **per-feature vertical
+slices** plus **shared** provider and infrastructure folders (ADR-0003). One project keeps
+the assessment easy to read and run while folder boundaries still show clean separation.
+Adding a provider = add one `ISourceProvider` implementation + register it in DI; **no
+controller or aggregator change** (the "easy to add an API" requirement).
+
+> **Design rationale lives in `adr/`** — this doc is the *map*; the Architecture Decision
+> Records explain *why*. Per-slice build plans are `plan-NN-*.md`. See ADR-0001.
 
 ```
 Request → Controller → Aggregator → parallel fan-out over ISourceProvider[]
@@ -29,24 +32,35 @@ via a shared execution pipeline, so no provider re-implements them.
 
 ```
 AgileActorsAssessmentTask/
-├── global.json                      # pins .NET 10 SDK
+├── global.json                       # pins .NET 10 SDK
 ├── ApiAggregator.sln
-├── README.md                        # graded: quick-start, config, endpoints, I/O examples
+├── README.md                         # graded: quick-start, config, endpoints, I/O examples
+├── docs/design/adr/                  # Architecture Decision Records — the "why" (ADR-0001)
+├── docs/design/plan-NN-*.md          # per-slice build plans — the "what next"
 ├── src/ApiAggregator.Api/
-│   ├── Program.cs                   # DI wiring, middleware, auth, Swagger
-│   ├── appsettings.json             # non-secret config + stats thresholds + cache TTL
-│   ├── Controllers/                 # AggregateController, StatsController, AuthController
-│   ├── Providers/                   # ISourceProvider + GitHub/NewsApi/Spotify/OpenWeatherMap
-│   ├── Aggregation/                 # SearchAggregator, LocationAggregator (fan-out + merge/shape)
-│   ├── Models/                      # NormalizedItem, request params, response envelopes (DTOs)
-│   ├── Stats/                       # IStatsStore + InMemoryStatsStore (thread-safe)
-│   ├── Caching/                     # cache abstraction + key building over IMemoryCache
-│   ├── Resilience/                  # Polly policy definitions / provider pipeline
-│   ├── Auth/                        # JWT token issuance + validation setup
-│   ├── Configuration/               # strongly-typed Options classes + fail-fast validation
-│   └── BackgroundServices/          # anomaly monitor (bonus)
-└── tests/ApiAggregator.Api.Tests/   # xUnit; mocks external HTTP (no live provider calls)
+│   ├── Program.cs                    # DI wiring, middleware, auth, Swagger
+│   ├── appsettings.json              # non-secret config + stats thresholds + cache TTL
+│   ├── Features/                     # one folder per "job" (vertical slice) — ADR-0003
+│   │   ├── Search/                   #   controller + Search request/response DTOs + SearchAggregator + mapping
+│   │   ├── Location/                 #   controller + Location request/response DTOs + LocationAggregator
+│   │   ├── Stats/                    #   controller + StatsResponse DTO (reads the shared stats store)
+│   │   └── Auth/                     #   controller + token request/response DTOs + TokenService
+│   ├── Providers/                    # SHARED: ISourceProvider + GitHub/NewsApi/Spotify/OpenWeatherMap
+│   │   └── <Provider>/               #   each provider owns its internal wire/deserialization DTOs — ADR-0004
+│   ├── Infrastructure/               # SHARED cross-cutting seams — ADR-0005
+│   │   ├── Caching/                  #   ICacheService + InMemoryCacheService (swappable → Redis)
+│   │   ├── Resilience/               #   Polly policies / provider execution pipeline
+│   │   └── Stats/                    #   IStatsStore + InMemoryStatsStore (thread-safe)
+│   ├── Models/                       # internal DOMAIN types: NormalizedItem, enums — ADR-0004
+│   ├── Configuration/                # strongly-typed Options classes + fail-fast validation
+│   └── BackgroundServices/           # anomaly monitor (bonus)
+└── tests/ApiAggregator.Api.Tests/    # xUnit; mocks external HTTP (no live provider calls)
 ```
+
+> **Where DTOs live (ADR-0004):** public request/response DTOs are co-located in their
+> `Features/<Job>/` folder; internal domain types (`NormalizedItem`, enums) are in `Models/`;
+> each provider's wire models are `internal` beside that provider under `Providers/`. There
+> is deliberately no single `Models/`-holds-everything or top-level `Contracts/` folder.
 
 ## 3. Providers
 

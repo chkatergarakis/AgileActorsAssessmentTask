@@ -95,10 +95,16 @@ summary with input/output examples, and links out to any deeper docs.
   traceability matrix that doubles as the build checklist. Keep it in sync as the
   implementation lands. (It is deliberately lean — distinct from the on-hold heavier
   apparatus below.)
-- The heavier design apparatus (`docs/design/project-design.md`,
-  `docs/design/plan-xxx-*.md`, `docs/design/project-functions.md`) is **on hold,
-  local-only, and git-ignored** (see below). It will be re-examined once the
-  application is built; don't invest in it unless asked.
+- `docs/design/adr/` holds **Architecture Decision Records** — the durable *why* behind each
+  significant technical decision (context / decision / alternatives / consequences), and
+  `docs/design/plan-NN-*.md` holds **per-slice build plans** — the *what next*. Both are
+  **tracked** (see ADR-0001). Write an ADR when a decision a third reader would question is
+  made; create/refresh the slice's plan doc before starting each build slice. Never edit an
+  accepted ADR to reverse it — add a superseding ADR.
+- The remaining heavier apparatus (`docs/design/project-design.md`,
+  `docs/design/project-functions.md`) stays **on hold, local-only, and git-ignored**; it
+  will be re-examined once the application is built; don't invest in it unless asked.
+  (Per-slice `plan-NN-*.md` docs and `docs/design/adr/` are the exception — now tracked.)
 - The configuration guide (`docs/design/configuration-guide.md`) and reference
   material (`docs/reference/`) remain tracked and useful — they support the graded
   documentation.
