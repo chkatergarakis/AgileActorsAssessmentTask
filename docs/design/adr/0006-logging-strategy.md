@@ -32,9 +32,18 @@ default with an optional structured JSON file sink. Rationale vs NLog under *Alt
 | 2. Inbound API request/response| **custom middleware** `RequestResponseLoggingMiddleware` | full control of format, a per-request **correlation id**, precise redaction (option B, not the built-in `UseHttpLogging`) |
 | 3. Outbound provider request/response | **`DelegatingHandler`** on each typed `HttpClient` | runs for every provider automatically; idiomatic .NET seam; a new provider gets it for free |
 
-**Correlation id.** The middleware generates one id per request and pushes it into Serilog's
-`LogContext`; `.Enrich.FromLogContext()` then stamps it on *every* event in that request —
-classic logs and provider logs alike — so one request's whole fan-out is traceable end to end.
+**Correlation id.** The middleware generates one id per request and pushes it onto *every*
+event in that request — classic logs and provider logs alike — so one request's whole fan-out
+is traceable end to end.
+
+> **Implementation note (as built).** Rather than writing to Serilog's `LogContext` directly,
+> the middleware propagates the id via a `Microsoft.Extensions.Logging` **`BeginScope`**, which
+> Serilog captures as a structured property through its shared scope provider. This keeps the
+> middleware provider-agnostic (no direct Serilog dependency) and directly unit-testable, while
+> producing the same result: the id lands on every event in the request, including the provider
+> `DelegatingHandler`'s logs. `.Enrich.FromLogContext()` is still enabled in the Serilog config
+> for any code that uses `LogContext` directly. This is a refinement of the mechanism, not a
+> reversal of the decision.
 
 **No headers are logged, anywhere.** The inbound middleware logs method + **full URL** +
 (optionally) bodies only. The provider handler logs method + full URL + status code +

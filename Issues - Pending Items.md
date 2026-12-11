@@ -4,24 +4,29 @@ Pending items on top (most critical first); completed items below.
 
 ## Pending
 
-### Logging implementation (Plan 02) — not yet built (2026-12-11)
-
-Design is documented (ADR-0006, `docs/design/plan-02-logging.md`, architecture rows 15–17)
-but no code exists yet. To implement:
-
-- Add Serilog (`Serilog.AspNetCore`) + `UseSerilog`; Console sink, optional JSON file sink;
-  `.Enrich.FromLogContext()`.
-- Concern 2: `RequestResponseLoggingMiddleware` — method + **full URL** + request/response,
-  per-request **correlation id**, **no headers**, bodies behind toggle.
-- Concern 3: `ProviderLoggingHandler` (`DelegatingHandler`) on every typed `HttpClient` —
-  method + full URL + status + elapsed, **no headers**, bodies behind toggle.
-- `RequestLoggingOptions` (`IncludeApiBodies?`, `IncludeProviderBodies?`, `MaxBodyChars`),
-  body default = `IHostEnvironment.IsDevelopment()` (approved no-fallback exception, see
-  project memory).
-- Tests per `plan-02-logging.md` test plan (middleware shape/correlation/no-headers; handler
-  shape/failure/no-headers; body policy default + truncation).
+_None._
 
 ## Completed
+
+### Logging implementation — Plan 02 (2026-12-11)
+
+Implemented all three logging concerns (ADR-0006, `docs/design/plan-02-logging.md`,
+architecture rows 15–17):
+
+- **Serilog** (`Serilog.AspNetCore` 11.0.1) via `UseSerilog`; Console sink with an
+  `outputTemplate` that surfaces the correlation id; `.Enrich.FromLogContext()`.
+- **Concern 2** — `Infrastructure/Logging/RequestResponseLoggingMiddleware`: method + full
+  URL + response status + elapsed; per-request correlation id (log scope + `X-Correlation-Id`
+  response header); no headers logged; bodies behind toggle (buffered only when on).
+- **Concern 3** — `Infrastructure/Logging/ProviderLoggingHandler` (`DelegatingHandler`) on the
+  GitHub typed `HttpClient`; method + full URL + status + elapsed; no headers; bodies behind
+  toggle. Applies automatically to every future provider.
+- `RequestLoggingOptions` + `BodyLoggingPolicy` (body default = `IsDevelopment()`, approved
+  no-fallback exception recorded in project memory).
+- 22 new unit tests; 34 total green; live end-to-end run verified correlated log lines.
+
+Side fix: pinned **System.Text.Json 11.0.1** to clear NU1903 (vulnerable 11.0.0 pulled
+transitively via `Serilog.Settings.Configuration → Microsoft.Extensions.DependencyModel`).
 
 ### Documentation alignment review (2026-12-11)
 

@@ -1,7 +1,9 @@
 # Plan 02 — Logging (Serilog; three concerns; correlation id)
 
-- Status: Planned
-- Opens traceability rows (see `architecture.md` §4): 15, 16, 17
+- Status: Done (2026-12-11) — build clean (0 warnings), 34 tests green (22 new); live
+  end-to-end verified: one GitHub search produced correlated inbound + provider log lines
+  sharing a single correlation id, no headers logged, bodies shown in Development
+- Closes traceability rows (see `architecture.md` §4): 15, 16, 17
 - Relevant ADRs: 0006 (logging strategy), 0005 (interface seams — the `HttpClient` seam), 0003 (feature/shared folders)
 
 ## Goal
