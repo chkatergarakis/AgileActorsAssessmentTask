@@ -90,6 +90,11 @@ summary with input/output examples, and links out to any deeper docs.
   `API_Aggregator_Assignment_II.docx`) — is the overall source of truth and wins on
   technical obligations. Both the `.md` and the `.docx` are immutable (see "Source of
   truth" above).
+- `docs/design/architecture.md` is a lean, **tracked** design doc: solution/folder
+  structure, the provider integration table, and a requirement→implementation→test
+  traceability matrix that doubles as the build checklist. Keep it in sync as the
+  implementation lands. (It is deliberately lean — distinct from the on-hold heavier
+  apparatus below.)
 - The heavier design apparatus (`docs/design/project-design.md`,
   `docs/design/plan-xxx-*.md`, `docs/design/project-functions.md`) is **on hold,
   local-only, and git-ignored** (see below). It will be re-examined once the
