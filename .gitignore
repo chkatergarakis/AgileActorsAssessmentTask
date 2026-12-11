@@ -3,9 +3,9 @@
 conversation-logs/
 
 # Heavier design apparatus is on hold / local-only until re-examined after build.
+# (Per-slice plan-NN-*.md docs and docs/design/adr/ ARE tracked — see CLAUDE.md / ADR-0001.)
 docs/design/project-design.md
 docs/design/project-functions.md
-docs/design/plan-*.md
 
 # Ad-hoc probe/test scripts (not part of the delivered solution).
 test_scripts/
@@ -24,3 +24,4 @@ appsettings.Development.json
 secrets.json
 *.env
 .claude/scripts/.last-logged
+/.claude/scripts/.last-logged
