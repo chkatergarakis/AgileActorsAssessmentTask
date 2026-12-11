@@ -1,0 +1,97 @@
+# API Aggregator — Architecture & Traceability
+
+> Lean design doc. **What** is graded lives in `docs/reference/API_Aggregator_Assignment_II.md`
+> (immutable brief); **behaviour** we commit to lives in `docs/design/BUSINESS_REQUIREMENTS.md`.
+> This file adds the two things those don't: the **solution/folder structure** and a
+> **requirement → implementation → test traceability matrix** used as the build checklist.
+> Key setup detail (where to get keys, priority order) lives in `docs/design/configuration-guide.md`;
+> the reviewer-facing doc is the root `README.md`.
+
+## 1. Architectural shape
+
+A single ASP.NET Core Web API project, organised by concern into folders. One project
+(not Core/Infrastructure/Api split) keeps the assessment easy to read and run while the
+folder boundaries still show clean separation. Adding a provider = add one
+`ISourceProvider` implementation + register it in DI; **no controller or aggregator
+change** (the "easy to add an API" requirement).
+
+```
+Request → Controller → Aggregator → parallel fan-out over ISourceProvider[]
+                                      └ each call wrapped by: Cache → Polly (retry+fallback) → Stats recording → HttpClient
+         Aggregator ← normalised items ← providers (each maps its raw response onto the common shape)
+         Controller ← filtered/sorted/paged envelope
+```
+
+Cross-cutting concerns (cache, resilience, stats recording) wrap **every** provider call
+via a shared execution pipeline, so no provider re-implements them.
+
+## 2. Solution / folder structure
+
+```
+AgileActorsAssessmentTask/
+├── global.json                      # pins .NET 10 SDK
+├── ApiAggregator.sln
+├── README.md                        # graded: quick-start, config, endpoints, I/O examples
+├── src/ApiAggregator.Api/
+│   ├── Program.cs                   # DI wiring, middleware, auth, Swagger
+│   ├── appsettings.json             # non-secret config + stats thresholds + cache TTL
+│   ├── Controllers/                 # AggregateController, StatsController, AuthController
+│   ├── Providers/                   # ISourceProvider + GitHub/NewsApi/Spotify/OpenWeatherMap
+│   ├── Aggregation/                 # SearchAggregator, LocationAggregator (fan-out + merge/shape)
+│   ├── Models/                      # NormalizedItem, request params, response envelopes (DTOs)
+│   ├── Stats/                       # IStatsStore + InMemoryStatsStore (thread-safe)
+│   ├── Caching/                     # cache abstraction + key building over IMemoryCache
+│   ├── Resilience/                  # Polly policy definitions / provider pipeline
+│   ├── Auth/                        # JWT token issuance + validation setup
+│   ├── Configuration/               # strongly-typed Options classes + fail-fast validation
+│   └── BackgroundServices/          # anomaly monitor (bonus)
+└── tests/ApiAggregator.Api.Tests/   # xUnit; mocks external HTTP (no live provider calls)
+```
+
+## 3. Providers
+
+| Provider       | `search` | `location` | Auth              | Key integration notes                                                        |
+|----------------|:--------:|:----------:|-------------------|------------------------------------------------------------------------------|
+| GitHub         | ✅ `code`| —          | None / opt. token | `GET /search/repositories?q=`; `created:>=`/`<=`, `language:` qualifiers. Unauth works; token raises rate limit. Normalise repo → item (title=full_name, date=created_at, relevance=stars/score). **Chosen as the skeleton provider — no credentials needed.** |
+| NewsAPI        | ✅ `news`| ✅         | API key (query)   | `/v2/everything?q=&from=&to=`; reused by both endpoints. Article → item (title, date=publishedAt, author in `extra`). |
+| Spotify        | ✅ `music`| —         | OAuth client creds| Client-credentials token flow (cache the bearer until expiry), then `/v1/search?type=track`. Track → item (title, artist/album in `extra`, no date filter). |
+| OpenWeatherMap | —        | ✅         | API key (query)   | `/data/2.5/weather?q=|lat/lon&units=&lang=`. Current weather → `{tempC, condition}`. |
+
+## 4. Requirement → implementation → test traceability
+
+Each row maps a brief requirement / evaluation criterion to the component that satisfies
+it and the test that proves it. This is the build checklist for the vertical slices in §5.
+
+| # | Brief requirement / criterion                          | Implemented by                                              | Test(s)                                                    |
+|---|--------------------------------------------------------|-------------------------------------------------------------|------------------------------------------------------------|
+| 1 | ASP.NET Core service; easy to add an API               | `ISourceProvider` + DI registration; no endpoint change     | Adding a fake provider surfaces in results without controller edits |
+| 2 | ≥3 external APIs fetched in parallel                   | `Aggregation/*` fans out with `Task.WhenAll`                | Concurrency test: total time ≈ slowest provider, not sum   |
+| 3 | Endpoint returning aggregated data                     | `AggregateController` → `/api/aggregate/search` & `/location`| Endpoint returns merged envelope / composite object        |
+| 4 | Filter + sort (date, relevance, category)              | Merge step applies `sortBy`/`order`/`category`/date bounds  | Sort by date/relevance/title; category filter; order asc/desc |
+| 5 | Error handling + transient retry + fallback            | `Resilience/` Polly retry; failing provider → `fallback`/`error` status | Provider that throws/times out → its status degrades, response still 200 with other sources |
+| 6 | Unit tests (reliability/correctness)                   | `ApiAggregator.Api.Tests`                                   | (this whole column)                                        |
+| 7 | Documentation (endpoints, I/O, setup)                  | root `README.md`, `configuration-guide.md`, Postman         | — (manual review)                                          |
+| 8 | Caching to cut redundant calls                         | `Caching/` over `IMemoryCache`, keyed by provider+params    | Second identical call served from cache; cache hit not counted in stats |
+| 9 | Parallelism to cut response time                       | same as #2                                                  | same as #2                                                 |
+| 10| Stats endpoint: per-API total + avg + buckets          | `StatsController` + `IStatsStore`; buckets fast/avg/slow    | Recording math; bucketing at threshold boundaries          |
+| 11| Stats in-memory, thread-safe/concurrency-safe          | `InMemoryStatsStore` (`ConcurrentDictionary`/`Interlocked`) | Parallel writes from N tasks → no lost updates             |
+| 12| (Committed) JWT bearer auth                            | `Auth/` + `[Authorize]`; `POST /api/auth/token`             | Valid token 200; missing/expired/invalid → 401; token issue |
+| 13| Fail-fast on missing required config                   | `Configuration/` options validation at startup             | Missing JWT secret / users / required key → startup throws |
+| 14| (Bonus) Anomaly logging background service             | `BackgroundServices/` anomaly monitor                       | 5-min avg >50% over overall avg → logs anomaly             |
+
+## 5. Build order — vertical walking skeleton
+
+Tests are written **with** each slice, not deferred. Slices 1–2 validate the architecture
+and cross-cutting pipeline on one provider before widening.
+
+1. **Skeleton**: solution + `global.json` + DI + `ISourceProvider` + **GitHub** provider +
+   `SearchAggregator` + `GET /api/aggregate/search` returning real merged data + first tests. (rows 1–4)
+2. **Cross-cutting on skeleton**: thread-safe stats store + `/api/stats`; caching; Polly
+   resilience/fallback — each with tests. (rows 5, 8, 10, 11)
+3. **Remaining providers** one at a time: NewsAPI, Spotify, OpenWeatherMap (each = one
+   `ISourceProvider` + normalisation test). Demonstrates row 1.
+4. **Second endpoint**: `GET /api/aggregate/location` (weather + news composite). (row 3)
+5. **JWT**: `/api/auth/token` + `[Authorize]` + fail-fast config validation + tests. (rows 12, 13)
+6. **Bonus**: anomaly background service. (row 14)
+7. **Docs**: README + Postman collection + configuration-guide; final traceability pass. (row 7)
+```
