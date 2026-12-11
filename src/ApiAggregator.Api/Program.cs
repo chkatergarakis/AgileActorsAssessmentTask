@@ -3,11 +3,21 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ApiAggregator.Api.Configuration;
 using ApiAggregator.Api.Features.Search;
+using ApiAggregator.Api.Infrastructure.Logging;
 using ApiAggregator.Api.Providers;
 using ApiAggregator.Api.Providers.GitHub;
 using Microsoft.Extensions.Options;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// --- Serilog (concern 1: classic structured logging) ---
+// Reads sinks/levels from the "Serilog" config section; FromLogContext + scope capture carry
+// the per-request correlation id onto every event (ADR-0006).
+builder.Host.UseSerilog((context, services, configuration) => configuration
+    .ReadFrom.Configuration(context.Configuration)
+    .ReadFrom.Services(services)
+    .Enrich.FromLogContext());
 
 builder.Services
     .AddControllers()
@@ -19,6 +29,17 @@ builder.Services.AddOpenApi();
 
 // --- Shared services ---
 builder.Services.AddSingleton(TimeProvider.System);
+
+// --- Request/response logging (concerns 2 & 3) ---
+builder.Services.Configure<RequestLoggingOptions>(
+    builder.Configuration.GetSection(RequestLoggingOptions.SectionName));
+builder.Services.AddSingleton(serviceProvider =>
+{
+    var options = serviceProvider.GetRequiredService<IOptions<RequestLoggingOptions>>().Value;
+    var environment = serviceProvider.GetRequiredService<IHostEnvironment>();
+    return new BodyLoggingPolicy(options, environment.IsDevelopment());
+});
+builder.Services.AddTransient<ProviderLoggingHandler>();
 
 // --- GitHub provider (typed HttpClient) ---
 // GitHub requires a User-Agent; the token is optional and only raises the rate limit.
@@ -35,13 +56,17 @@ builder.Services.AddHttpClient<GitHubProvider>((serviceProvider, client) =>
     {
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", options.Token);
     }
-});
+})
+.AddHttpMessageHandler<ProviderLoggingHandler>();
 builder.Services.AddTransient<ISourceProvider>(sp => sp.GetRequiredService<GitHubProvider>());
 
 // --- Search feature ---
 builder.Services.AddScoped<ISearchAggregator, SearchAggregator>();
 
 var app = builder.Build();
+
+// Concern 2: must run first so it wraps the whole pipeline and establishes the correlation id.
+app.UseMiddleware<RequestResponseLoggingMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
