@@ -19,14 +19,17 @@ controller or aggregator change** (the "easy to add an API" requirement).
 > Records explain *why*. Per-slice build plans are `plan-NN-*.md`. See ADR-0001.
 
 ```
-Request → Controller → Aggregator → parallel fan-out over ISourceProvider[]
-                                      └ each call wrapped by: Cache → Polly (retry+fallback) → Stats recording → HttpClient
+Request → [Request/response logging middleware + correlation id] → Controller → Aggregator → parallel fan-out over ISourceProvider[]
+                                      └ each call wrapped by: Cache → Polly (retry+fallback) → Stats recording → Logging handler → HttpClient
          Aggregator ← normalised items ← providers (each maps its raw response onto the common shape)
          Controller ← filtered/sorted/paged envelope
 ```
 
-Cross-cutting concerns (cache, resilience, stats recording) wrap **every** provider call
-via a shared execution pipeline, so no provider re-implements them.
+Cross-cutting concerns (logging, cache, resilience, stats recording) wrap **every** provider
+call via a shared execution pipeline, so no provider re-implements them. A per-request
+**correlation id** set by the inbound logging middleware is enriched onto every log event —
+inbound, application, and outbound-provider — so one request's whole fan-out is traceable
+(ADR-0006).
 
 ## 2. Solution / folder structure
 
@@ -50,7 +53,8 @@ AgileActorsAssessmentTask/
 │   ├── Infrastructure/               # SHARED cross-cutting seams — ADR-0005
 │   │   ├── Caching/                  #   ICacheService + InMemoryCacheService (swappable → Redis)
 │   │   ├── Resilience/               #   Polly policies / provider execution pipeline
-│   │   └── Stats/                    #   IStatsStore + InMemoryStatsStore (thread-safe)
+│   │   ├── Stats/                    #   IStatsStore + InMemoryStatsStore (thread-safe)
+│   │   └── Logging/                  #   request/response middleware + provider DelegatingHandler + correlation id — ADR-0006
 │   ├── Models/                       # internal DOMAIN types: NormalizedItem, enums — ADR-0004
 │   ├── Configuration/                # strongly-typed Options classes + fail-fast validation
 │   └── BackgroundServices/           # anomaly monitor (bonus)
@@ -92,20 +96,26 @@ it and the test that proves it. This is the build checklist for the vertical sli
 | 12| (Committed) JWT bearer auth                            | `Auth/` + `[Authorize]`; `POST /api/auth/token`             | Valid token 200; missing/expired/invalid → 401; token issue |
 | 13| Fail-fast on missing required config                   | `Configuration/` options validation at startup             | Missing JWT secret / users / required key → startup throws |
 | 14| (Bonus) Anomaly logging background service             | `BackgroundServices/` anomaly monitor                       | 5-min avg >50% over overall avg → logs anomaly             |
+| 15| Classic structured app logging (info/warn/error)       | Serilog under `ILogger<T>` + `LoggerMessage` source-gen     | Captured log records assert level + structured properties  |
+| 16| Inbound API request/response audit + correlation id    | `Infrastructure/Logging/RequestResponseLoggingMiddleware`   | Logs method+full URL+status+elapsed; same correlation id across events; **no header** logged |
+| 17| Outbound provider request/response logging             | `Infrastructure/Logging/ProviderLoggingHandler` (`DelegatingHandler`) | Logs method+full URL+status+elapsed per provider call; **no header** logged; body only when toggle on |
 
 ## 5. Build order — vertical walking skeleton
 
-Tests are written **with** each slice, not deferred. Slices 1–2 validate the architecture
+Tests are written **with** each slice, not deferred. Slices 1–3 validate the architecture
 and cross-cutting pipeline on one provider before widening.
 
 1. **Skeleton**: solution + `global.json` + DI + `ISourceProvider` + **GitHub** provider +
    `SearchAggregator` + `GET /api/aggregate/search` returning real merged data + first tests. (rows 1–4)
-2. **Cross-cutting on skeleton**: thread-safe stats store + `/api/stats`; caching; Polly
+2. **Logging on skeleton**: Serilog + three logging concerns (classic `ILogger`, inbound
+   request/response middleware, provider `DelegatingHandler`) + per-request correlation id —
+   each with tests (ADR-0006, `plan-02-logging.md`). (rows 15–17)
+3. **Cross-cutting on skeleton**: thread-safe stats store + `/api/stats`; caching; Polly
    resilience/fallback — each with tests. (rows 5, 8, 10, 11)
-3. **Remaining providers** one at a time: NewsAPI, Spotify, OpenWeatherMap (each = one
+4. **Remaining providers** one at a time: NewsAPI, Spotify, OpenWeatherMap (each = one
    `ISourceProvider` + normalisation test). Demonstrates row 1.
-4. **Second endpoint**: `GET /api/aggregate/location` (weather + news composite). (row 3)
-5. **JWT**: `/api/auth/token` + `[Authorize]` + fail-fast config validation + tests. (rows 12, 13)
-6. **Bonus**: anomaly background service. (row 14)
-7. **Docs**: README + Postman collection + configuration-guide; final traceability pass. (row 7)
+5. **Second endpoint**: `GET /api/aggregate/location` (weather + news composite). (row 3)
+6. **JWT**: `/api/auth/token` + `[Authorize]` + fail-fast config validation + tests. (rows 12, 13)
+7. **Bonus**: anomaly background service. (row 14)
+8. **Docs**: README + Postman collection + configuration-guide; final traceability pass. (row 7)
 ```

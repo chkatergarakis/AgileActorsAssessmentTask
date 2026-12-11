@@ -9,7 +9,8 @@
 Prove the architecture end-to-end with the smallest real vertical slice: a running API
 whose `GET /api/aggregate/search` fans out to **one** real provider (GitHub), normalises the
 response onto the common item shape, and returns a merged envelope — with unit tests green.
-No cross-cutting concerns yet; those land on this skeleton in Plan 02.
+No cross-cutting concerns yet; those land on this skeleton in Plans 02 (logging) and 03
+(stats/caching/resilience).
 
 GitHub is chosen as the first provider because it needs **no credentials** (unauthenticated
 public-repo search works), so the slice is runnable by a reviewer with zero setup.
@@ -54,7 +55,7 @@ tests/ApiAggregator.Api.Tests/
   (`AddHttpClient<GitHubProvider>`); handler is swapped for a fake in tests (no live calls).
 - **JSON:** `System.Text.Json` with source-generation-friendly records for the wire models.
 - **Controllers** (not Minimal APIs) — matches the four-controller layout in the docs and
-  keeps `[Authorize]` attribution straightforward when auth lands in Plan 05.
+  keeps `[Authorize]` attribution straightforward when auth lands in Plan 06.
 - **Provider contract:** `ISourceProvider` exposes `Source` (enum/key) + a `SearchAsync`
   that returns normalised items; the aggregator never knows a provider's wire shape (ADR-0004).
 - GitHub maps: `title = full_name`, `date = created_at`, `relevance = stargazers_count`,
@@ -62,15 +63,16 @@ tests/ApiAggregator.Api.Tests/
 
 ## Explicitly out of scope for this slice (lands later)
 
-- Caching, Polly resilience/fallback, stats recording → **Plan 02**.
-- NewsAPI / Spotify / OpenWeatherMap providers → **Plan 03**.
-- `GET /api/aggregate/location` → **Plan 04**.
-- JWT auth + fail-fast config validation → **Plan 05**. (This slice's endpoint is
+- Logging (Serilog, request/response middleware, provider handler, correlation id) → **Plan 02**.
+- Caching, Polly resilience/fallback, stats recording → **Plan 03**.
+- NewsAPI / Spotify / OpenWeatherMap providers → **Plan 04**.
+- `GET /api/aggregate/location` → **Plan 05**.
+- JWT auth + fail-fast config validation → **Plan 06**. (This slice's endpoint is
   temporarily open; it will be put behind `[Authorize]` then.)
-- Anomaly background service → **Plan 06**.
+- Anomaly background service → **Plan 07**.
 
 For now a provider throwing simply yields a `SourceResult` with `status = error` and an empty
-item list (the final resilience/retry behaviour is Plan 02) — proving the "one source must
+item list (the final resilience/retry behaviour is Plan 03) — proving the "one source must
 not fail the whole response" shape from day one.
 
 ## Test plan

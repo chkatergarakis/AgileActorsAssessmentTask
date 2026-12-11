@@ -45,3 +45,4 @@ old, and mark the old one `Superseded by ADR-XXXX`.
 | [0003](0003-feature-folder-organization.md) | Organise source by feature; providers & infrastructure shared | Accepted |
 | [0004](0004-dto-domain-separation.md) | Separate public DTOs, domain models, and provider wire models | Accepted |
 | [0005](0005-interface-seams.md) | Interface at infrastructure seams; concrete in the core | Accepted |
+| [0006](0006-logging-strategy.md) | Logging strategy — Serilog, three concerns, configurable body capture | Accepted |

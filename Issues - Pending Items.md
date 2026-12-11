@@ -4,7 +4,22 @@ Pending items on top (most critical first); completed items below.
 
 ## Pending
 
-_None._
+### Logging implementation (Plan 02) — not yet built (2026-12-11)
+
+Design is documented (ADR-0006, `docs/design/plan-02-logging.md`, architecture rows 15–17)
+but no code exists yet. To implement:
+
+- Add Serilog (`Serilog.AspNetCore`) + `UseSerilog`; Console sink, optional JSON file sink;
+  `.Enrich.FromLogContext()`.
+- Concern 2: `RequestResponseLoggingMiddleware` — method + **full URL** + request/response,
+  per-request **correlation id**, **no headers**, bodies behind toggle.
+- Concern 3: `ProviderLoggingHandler` (`DelegatingHandler`) on every typed `HttpClient` —
+  method + full URL + status + elapsed, **no headers**, bodies behind toggle.
+- `RequestLoggingOptions` (`IncludeApiBodies?`, `IncludeProviderBodies?`, `MaxBodyChars`),
+  body default = `IHostEnvironment.IsDevelopment()` (approved no-fallback exception, see
+  project memory).
+- Tests per `plan-02-logging.md` test plan (middleware shape/correlation/no-headers; handler
+  shape/failure/no-headers; body policy default + truncation).
 
 ## Completed
 
