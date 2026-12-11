@@ -1,0 +1,25 @@
+# ---- Local-only, never committed (see CLAUDE.md) ----
+# Automated AI-conversation transcripts — for the user's benefit only.
+conversation-logs/
+
+# Heavier design apparatus is on hold / local-only until re-examined after build.
+docs/design/project-design.md
+docs/design/project-functions.md
+docs/design/plan-*.md
+
+# Ad-hoc probe/test scripts (not part of the delivered solution).
+test_scripts/
+
+# ---- .NET build artifacts ----
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+.vs/
+
+# ---- Secrets / local config (never commit provider keys or JWT secret) ----
+appsettings.*.local.json
+appsettings.Development.json
+secrets.json
+*.env
