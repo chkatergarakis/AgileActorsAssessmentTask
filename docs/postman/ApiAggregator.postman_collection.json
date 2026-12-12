@@ -1,0 +1,335 @@
+{
+  "info": {
+    "_postman_id": "b1e0c6a2-5d3f-4a1b-9c7e-2f8a4d6e1a01",
+    "name": "API Aggregator",
+    "description": "Postman collection for the API Aggregator service.\n\nThe three `/api/*` data endpoints require a JWT bearer token; `POST /api/auth/token` is the one public issuer. This collection is configured with **collection-level bearer auth** using the `{{accessToken}}` variable, so every request inherits it automatically. The **Auth > Get token** request overrides that with no-auth and its test script saves the issued token into the active environment's `accessToken` variable.\n\n**Usage:**\n1. Select the `API Aggregator - Local` environment and fill in `username` / `password` (and `baseUrl` if not the default).\n2. Run **Auth > Get token** once — it stores `accessToken`.\n3. Run any other request; the saved token is sent for you.\n\nSee the root `README.md` and `docs/design/configuration-guide.md` for setup and credentials.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Get token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has a bearer accessToken\", function () {",
+                  "    var body = pm.response.json();",
+                  "    pm.expect(body).to.have.property(\"accessToken\").that.is.a(\"string\").and.is.not.empty;",
+                  "    pm.expect(body.tokenType).to.eql(\"Bearer\");",
+                  "    pm.expect(body.expiresIn).to.be.a(\"number\");",
+                  "});",
+                  "",
+                  "// Save the token so the collection's bearer auth can use it on every other request.",
+                  "if (pm.response.code === 200) {",
+                  "    var token = pm.response.json().accessToken;",
+                  "    pm.environment.set(\"accessToken\", token);",
+                  "    console.log(\"Saved accessToken to the active environment.\");",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/token",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "token"]
+            },
+            "description": "Exchange configured credentials for a signed JWT bearer token.\n\n**Body:** `{ \"username\", \"password\" }` (uses the `username`/`password` environment variables).\n\n**Responses:** `200` with `{ accessToken, tokenType, expiresIn }`; `400` if a field is missing; `401` for invalid credentials (the message never reveals which field was wrong).\n\nThe test script stores `accessToken` into the active environment for the other requests."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Aggregate",
+      "item": [
+        {
+          "name": "Search",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has query, sources and items\", function () {",
+                  "    var body = pm.response.json();",
+                  "    pm.expect(body).to.have.property(\"query\");",
+                  "    pm.expect(body).to.have.property(\"sources\");",
+                  "    pm.expect(body).to.have.property(\"items\").that.is.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/aggregate/search?query=aggregator&sortBy=relevance&order=desc&page=1&pageSize=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "aggregate", "search"],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "aggregator",
+                  "description": "Required. Search term fanned out to every selected source."
+                },
+                {
+                  "key": "sources",
+                  "value": "code,news,music",
+                  "description": "Optional CSV subset of source keys; omit for all.",
+                  "disabled": true
+                },
+                {
+                  "key": "sortBy",
+                  "value": "relevance",
+                  "description": "relevance | date | title"
+                },
+                {
+                  "key": "order",
+                  "value": "desc",
+                  "description": "asc | desc"
+                },
+                {
+                  "key": "from",
+                  "value": "2026-11-01T00:00:00Z",
+                  "description": "Optional lower date bound (ISO-8601).",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-12T00:00:00Z",
+                  "description": "Optional upper date bound (ISO-8601).",
+                  "disabled": true
+                },
+                {
+                  "key": "language",
+                  "value": "C#",
+                  "description": "Optional repo language filter (code source only).",
+                  "disabled": true
+                },
+                {
+                  "key": "category",
+                  "value": "repository",
+                  "description": "Optional post-merge filter on the normalised category field.",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10",
+                  "description": "Items per source before merge, and merged page size."
+                }
+              ]
+            },
+            "description": "Unified keyword search, fanned out in parallel across the sources (code / news / music), normalised onto a common shape, then filtered, sorted and paged.\n\n`query` is required (missing → `400`). Each source reports its own `status` (`ok` / `fallback` / `error`) and `elapsedMs`, so one failing source degrades in place without failing the request.\n\nRequires a bearer token (inherited from the collection)."
+          },
+          "response": []
+        },
+        {
+          "name": "Location",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has weather and news sections\", function () {",
+                  "    var body = pm.response.json();",
+                  "    pm.expect(body).to.have.property(\"city\");",
+                  "    pm.expect(body).to.have.property(\"weather\");",
+                  "    pm.expect(body).to.have.property(\"news\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/aggregate/location?city=Athens&country=GR&units=metric&lang=en&maxHeadlines=5",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "aggregate", "location"],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "Athens",
+                  "description": "City name. Required unless lat+lon are both supplied."
+                },
+                {
+                  "key": "lat",
+                  "value": "37.9838",
+                  "description": "Latitude (use with lon instead of city).",
+                  "disabled": true
+                },
+                {
+                  "key": "lon",
+                  "value": "23.7275",
+                  "description": "Longitude (use with lat instead of city).",
+                  "disabled": true
+                },
+                {
+                  "key": "country",
+                  "value": "GR",
+                  "description": "Optional ISO-3166 country code."
+                },
+                {
+                  "key": "units",
+                  "value": "metric",
+                  "description": "metric (°C) | imperial (°F)"
+                },
+                {
+                  "key": "lang",
+                  "value": "en",
+                  "description": "Weather description + news language."
+                },
+                {
+                  "key": "maxHeadlines",
+                  "value": "5",
+                  "description": "Number of headlines (clamped 1..20)."
+                }
+              ]
+            },
+            "description": "Composite location dashboard: weather (OpenWeatherMap) + local news (NewsAPI) fanned out in parallel and returned as named, independently-degradable sections.\n\nProvide **either** `city` **or** both `lat` and `lon` (neither → `400`). Each section carries its own `status` and `elapsedMs`; a failed section reports `status: error` with an `error` detail (or `fallback` with `staleAsOf`) while the rest still returns.\n\nRequires a bearer token (inherited from the collection)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Stats",
+      "item": [
+        {
+          "name": "Get stats",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has a sources array\", function () {",
+                  "    var body = pm.response.json();",
+                  "    pm.expect(body).to.have.property(\"sources\").that.is.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/stats",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "stats"]
+            },
+            "description": "Per-provider request counts, average response time, and performance buckets (`fast` < FastMaxMs, `average` between the thresholds, `slow` >= SlowMinMs). Cache hits are not counted — stats reflect real provider calls only. Populated as you exercise the Aggregate requests above.\n\nRequires a bearer token (inherited from the collection)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Public",
+      "item": [
+        {
+          "name": "Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Liveness probe. Public (no token). Returns `200` with `Healthy` when the host is up."
+          },
+          "response": []
+        },
+        {
+          "name": "Welcome page",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": ["{{baseUrl}}"],
+              "path": [""]
+            },
+            "description": "HTML welcome page. Public (no token). In Development it links to the OpenAPI document at `/openapi/v1.json`."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
