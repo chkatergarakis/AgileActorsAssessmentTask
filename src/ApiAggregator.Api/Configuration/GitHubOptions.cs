@@ -1,21 +1,32 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace ApiAggregator.Api.Configuration;
 
 /// <summary>
-/// GitHub provider settings. GitHub's public search works unauthenticated, so none of these
-/// are secrets that must be present — <see cref="Token"/> is an optional personal-access
-/// token that only raises the rate limit. (This is why GitHub has no fail-fast config
-/// validation, unlike providers that require a key.)
+/// GitHub provider settings, bound from the <c>GitHub</c> section and validated at startup
+/// (<c>ValidateDataAnnotations</c> + <c>ValidateOnStart</c>). Per the project's "no silent
+/// config fallback" rule there are no in-code defaults: <see cref="BaseUrl"/> must be supplied
+/// by configuration or the host fails to start. <see cref="Token"/> is the one genuinely
+/// optional value (GitHub public search works unauthenticated; the token only raises the rate
+/// limit), so it is nullable and not validated — absence means "no token", not a missing default.
 /// </summary>
-public sealed class GitHubOptions
+public sealed class GitHubOptions : IValidatableObject
 {
     public const string SectionName = "GitHub";
 
-    /// <summary>Base address of the GitHub REST API.</summary>
-    public string BaseUrl { get; set; } = "https://api.github.com";
+    /// <summary>Base address of the GitHub REST API. Required; must be an absolute URI.</summary>
+    [Required]
+    public string BaseUrl { get; set; } = null!;
 
     /// <summary>Optional personal-access token; raises the unauthenticated rate limit when set.</summary>
     public string? Token { get; set; }
 
-    /// <summary>Default page size when the request doesn't specify one.</summary>
-    public int DefaultPageSize { get; set; } = 10;
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (!string.IsNullOrWhiteSpace(BaseUrl) && !Uri.TryCreate(BaseUrl, UriKind.Absolute, out _))
+        {
+            yield return new ValidationResult(
+                $"{nameof(BaseUrl)} ('{BaseUrl}') must be an absolute URI.", [nameof(BaseUrl)]);
+        }
+    }
 }
