@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using ApiAggregator.Api.Configuration;
 using ApiAggregator.Api.Features.Search;
 using ApiAggregator.Api.Infrastructure.Logging;
+using ApiAggregator.Api.Infrastructure.Stats;
 using ApiAggregator.Api.Providers;
 using ApiAggregator.Api.Providers.GitHub;
 using Microsoft.Extensions.Options;
@@ -29,6 +30,14 @@ builder.Services.AddOpenApi();
 
 // --- Shared services ---
 builder.Services.AddSingleton(TimeProvider.System);
+
+// --- Stats (thread-safe in-memory store; read by GET /api/stats) ---
+// Thresholds are validated at startup; a missing/invalid Stats section fails fast (no defaults).
+builder.Services.AddOptions<StatsOptions>()
+    .Bind(builder.Configuration.GetSection(StatsOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddSingleton<IStatsStore, InMemoryStatsStore>();
 
 // --- Request/response logging (concerns 2 & 3) ---
 builder.Services.Configure<RequestLoggingOptions>(
