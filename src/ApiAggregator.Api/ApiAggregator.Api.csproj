@@ -14,7 +14,7 @@
   <ItemGroup>
     <!-- Landing-page template read at startup by HomePage.Render; copied next to the assembly so
          it resolves via ContentRootPath both under `dotnet run` and when published. -->
-    <Content Include="Features\Home\HomePage.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Features\Meta\HomePage.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

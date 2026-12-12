@@ -1,4 +1,4 @@
-namespace ApiAggregator.Api.Features.Home;
+namespace ApiAggregator.Api.Features.Meta;
 
 /// <summary>
 /// Builds the minimal landing page served at <c>GET /</c> from the <c>HomePage.html</c> template.
@@ -13,7 +13,7 @@ public static class HomePage
     public const string OpenApiDocumentPath = "/openapi/v1.json";
 
     /// <summary>Location of the template relative to the content root (preserved on copy-to-output).</summary>
-    private static readonly string TemplatePath = Path.Combine("Features", "Home", "HomePage.html");
+    private static readonly string TemplatePath = Path.Combine("Features", "Meta", "HomePage.html");
 
     /// <summary>
     /// Reads the template and fills it. <paramref name="openApiAvailable"/> reflects whether the

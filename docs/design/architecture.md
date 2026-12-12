@@ -47,7 +47,8 @@ AgileActorsAssessmentTask/
 │   │   ├── Search/                   #   controller + Search request/response DTOs + SearchAggregator + mapping
 │   │   ├── Location/                 #   controller + Location request/response DTOs + LocationAggregator
 │   │   ├── Stats/                    #   controller + StatsResponse DTO (reads the shared stats store)
-│   │   └── Auth/                     #   controller + token request/response DTOs + TokenService
+│   │   ├── Auth/                     #   controller + token request/response DTOs + TokenService
+│   │   └── Meta/                     #   operational/landing endpoints: GET / (HomePage) + GET /health (not a data slice)
 │   ├── Providers/                    # SHARED: ISourceProvider + GitHub/NewsApi/Spotify/OpenWeatherMap
 │   │   └── <Provider>/               #   each provider owns its internal wire/deserialization DTOs — ADR-0004
 │   ├── Infrastructure/               # SHARED cross-cutting seams — ADR-0005
@@ -65,6 +66,14 @@ AgileActorsAssessmentTask/
 > `Features/<Job>/` folder; internal domain types (`NormalizedItem`, enums) are in `Models/`;
 > each provider's wire models are `internal` beside that provider under `Providers/`. There
 > is deliberately no single `Models/`-holds-everything or top-level `Contracts/` folder.
+
+> **`Meta/` is not a data slice.** `Features/` is organised by HTTP-facing unit, not by
+> functional-vs-non-functional requirement. Search/Location/Stats/Auth are full vertical slices
+> (controller + DTOs + handler). `Meta/` holds the two anonymous *operational* endpoints — the
+> landing page `GET /` (rendered by `HomePage`) and the `GET /health` liveness probe (mapped via
+> minimal API in `Program.cs`) — which carry no request/response contract. It lives under
+> `Features/` so every HTTP surface is discoverable in one place, but it is deliberately set apart
+> from the data slices. (The landing page previously sat in `Features/Home/`.)
 
 ## 3. Providers
 

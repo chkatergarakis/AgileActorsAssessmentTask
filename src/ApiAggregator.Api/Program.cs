@@ -5,7 +5,7 @@ using System.Text;
 using ApiAggregator.Api.BackgroundServices;
 using ApiAggregator.Api.Configuration;
 using ApiAggregator.Api.Features.Auth;
-using ApiAggregator.Api.Features.Home;
+using ApiAggregator.Api.Features.Meta;
 using ApiAggregator.Api.Features.Location;
 using ApiAggregator.Api.Features.Search;
 using ApiAggregator.Api.Infrastructure.Caching;
