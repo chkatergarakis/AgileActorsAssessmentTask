@@ -4,16 +4,36 @@ Pending items on top (most critical first); completed items below.
 
 ## Pending
 
-- **Plan 04 scoped to NewsAPI + Spotify; OpenWeatherMap moved to Plan 05.** The `architecture.md`
-  §5 build order originally listed OpenWeatherMap in slice 4, but `ISourceProvider` is search-only
-  and OWM is location-only (no `/search` behaviour), so OWM lands with the `location` endpoint/seam
-  in Plan 05. §5 line 4/5 updated to match; recorded here so the discrepancy with the original
-  build-order wording is traceable. See `docs/design/plan-04-remaining-providers.md` "Scope decision".
+- **Plan 04 — live end-to-end verification pending (network-dependent).** NewsAPI + Spotify
+  normalisation, the three-provider parallel fan-out, and Spotify's token caching are proven by
+  unit tests but not yet observed against the live providers (needs a real NewsAPI key and Spotify
+  client id/secret in user-secrets). Same category as the Plan 03 GitHub item below.
 - **Plan 03 — live end-to-end verification pending (network-dependent).** Cache-hit-on-second-call,
   `/api/stats` population, and stale-if-error fallback are proven by unit tests but not yet
   observed against live GitHub.
 
 ## Completed
+
+### Remaining search providers — Plan 04 (2026-12-12)
+
+Implemented the two remaining **search** providers behind the existing `ISourceProvider` seam with
+no controller/aggregator change (proves "easy to add an API"; makes the ≥3-APIs-in-parallel
+requirement real with GitHub + NewsAPI + Spotify):
+
+- **NewsAPI** (`Providers/NewsApi/`): `/v2/everything`; key sent as `X-Api-Key` header (kept out of
+  logged URLs); `NewsApiOptions` with `ApiKey` required (fail-fast). +4 tests.
+- **Spotify** (`Providers/Spotify/`): OAuth client-credentials via singleton `SpotifyTokenProvider`
+  (SemaphoreSlim-guarded, `TimeProvider`-driven expiry, resolved through `IHttpClientFactory`),
+  `SpotifyAuthHandler` attaches the bearer; `SpotifyOptions` with client id/secret required.
+  ADR-0008 records the token-caching decision. +10 tests.
+- Each registered wrapped in `ResilientCachingProvider` exactly like GitHub. `TestWebApplicationFactory`
+  (new reusable test host) supplies the required secrets so integration tests boot.
+- `UserSecretsId` added to the API csproj; `docs/design/configuration-guide.md` authored.
+- Build clean (0 warnings); **74 tests green** (was 60).
+
+**Scope note (resolved):** `architecture.md` §5 originally listed OpenWeatherMap in slice 4, but
+`ISourceProvider` is search-only and OWM is location-only, so OWM was moved to Plan 05 (location
+endpoint/seam). §5 lines 4/5 updated to match; see `plan-04-remaining-providers.md` "Scope decision".
 
 ### Cross-cutting slice — Plan 03 (2026-12-12)
 

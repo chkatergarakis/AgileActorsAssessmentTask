@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Threading;
 
 namespace ApiAggregator.Api.Tests.TestHelpers;
 
@@ -15,7 +16,12 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
     public FakeHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder)
         => _responder = responder;
 
+    private int _callCount;
+
     public HttpRequestMessage? LastRequest { get; private set; }
+
+    /// <summary>Number of requests sent through this handler (thread-safe; useful for "fetched once" assertions).</summary>
+    public int CallCount => _callCount;
 
     /// <summary>Always returns the given JSON body with the given status code.</summary>
     public static FakeHttpMessageHandler Json(string json, HttpStatusCode status = HttpStatusCode.OK)
@@ -35,6 +41,7 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
     protected override Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        Interlocked.Increment(ref _callCount);
         LastRequest = request;
         return Task.FromResult(_responder(request));
     }

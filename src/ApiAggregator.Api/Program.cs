@@ -11,6 +11,7 @@ using ApiAggregator.Api.Infrastructure.Stats;
 using ApiAggregator.Api.Providers;
 using ApiAggregator.Api.Providers.GitHub;
 using ApiAggregator.Api.Providers.NewsApi;
+using ApiAggregator.Api.Providers.Spotify;
 using Microsoft.Extensions.Options;
 using Serilog;
 
@@ -117,6 +118,45 @@ newsApiClient.AddResilienceHandler("provider-http", (pipeline, context) =>
         pipeline, context.ServiceProvider.GetRequiredService<IOptions<ResilienceOptions>>().Value));
 newsApiClient.AddHttpMessageHandler<ProviderLoggingHandler>();
 
+// --- Spotify provider (client-credentials OAuth) ---
+// Client id/secret are required (the music source is unusable without them) — missing values fail
+// startup. The bearer token is fetched + cached by SpotifyTokenProvider (singleton) and attached by
+// SpotifyAuthHandler on the search client; see ADR-0008.
+builder.Services.AddOptions<SpotifyOptions>()
+    .Bind(builder.Configuration.GetSection(SpotifyOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddSingleton<ISpotifyTokenProvider, SpotifyTokenProvider>();
+builder.Services.AddTransient<SpotifyAuthHandler>();
+
+// Named client for the token endpoint: base address + HTTP Basic (client id/secret).
+var spotifyAccountsClient = builder.Services.AddHttpClient(SpotifyTokenProvider.AccountsClientName, (serviceProvider, client) =>
+{
+    var options = serviceProvider.GetRequiredService<IOptions<SpotifyOptions>>().Value;
+    var accountsUrl = options.AccountsUrl.EndsWith('/') ? options.AccountsUrl : options.AccountsUrl + "/";
+    client.BaseAddress = new Uri(accountsUrl);
+    var basic = Convert.ToBase64String(
+        System.Text.Encoding.UTF8.GetBytes($"{options.ClientId}:{options.ClientSecret}"));
+    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", basic);
+});
+spotifyAccountsClient.AddResilienceHandler("provider-http", (pipeline, context) =>
+    ProviderResiliencePipeline.Configure(
+        pipeline, context.ServiceProvider.GetRequiredService<IOptions<ResilienceOptions>>().Value));
+spotifyAccountsClient.AddHttpMessageHandler<ProviderLoggingHandler>();
+
+// Typed search client: base address; bearer attached by SpotifyAuthHandler (innermost handler).
+var spotifyClient = builder.Services.AddHttpClient<SpotifyProvider>((serviceProvider, client) =>
+{
+    var options = serviceProvider.GetRequiredService<IOptions<SpotifyOptions>>().Value;
+    var baseUrl = options.BaseUrl.EndsWith('/') ? options.BaseUrl : options.BaseUrl + "/";
+    client.BaseAddress = new Uri(baseUrl);
+});
+spotifyClient.AddResilienceHandler("provider-http", (pipeline, context) =>
+    ProviderResiliencePipeline.Configure(
+        pipeline, context.ServiceProvider.GetRequiredService<IOptions<ResilienceOptions>>().Value));
+spotifyClient.AddHttpMessageHandler<ProviderLoggingHandler>();
+spotifyClient.AddHttpMessageHandler<SpotifyAuthHandler>();
+
 // Wrap every provider in the shared execution pipeline (cache → stats → fallback, ADR-0007).
 // SearchAggregator depends on IEnumerable<ISourceProvider>, so this needs no controller/aggregator change.
 builder.Services.AddTransient<ISourceProvider>(sp => new ResilientCachingProvider(
@@ -126,6 +166,11 @@ builder.Services.AddTransient<ISourceProvider>(sp => new ResilientCachingProvide
     sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddTransient<ISourceProvider>(sp => new ResilientCachingProvider(
     sp.GetRequiredService<NewsApiProvider>(),
+    sp.GetRequiredService<ICacheService>(),
+    sp.GetRequiredService<IStatsStore>(),
+    sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddTransient<ISourceProvider>(sp => new ResilientCachingProvider(
+    sp.GetRequiredService<SpotifyProvider>(),
     sp.GetRequiredService<ICacheService>(),
     sp.GetRequiredService<IStatsStore>(),
     sp.GetRequiredService<TimeProvider>()));

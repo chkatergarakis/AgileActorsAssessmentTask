@@ -4,8 +4,8 @@ How to configure the API Aggregator service: where to get each credential, how t
 priority order of configuration sources, and the theory (Microsoft's guidance) behind the
 recommended storage. This is the reference the root `README.md` and `architecture.md` point at.
 
-> **Status.** GitHub and NewsAPI are implemented today. Spotify, OpenWeatherMap and JWT are
-> planned (Plans 04–06); their settings are documented here in advance and clearly marked
+> **Status.** GitHub, NewsAPI and Spotify are implemented today. OpenWeatherMap and JWT are
+> planned (Plans 05–06); their settings are documented here in advance and clearly marked
 > **Planned** so the shape is known, but they are not yet read by the running service.
 
 ---
@@ -80,18 +80,25 @@ blocks local development.
 > The key is sent as the `X-Api-Key` header, never in the query string, so it does not appear in
 > the full-URL lines written by the provider logging handler.
 
-#### Spotify — `Spotify` section *(Planned — Plan 04)*
+#### Spotify — `Spotify` section
 
-| Key                      | Purpose                                             | Required  |
-|--------------------------|-----------------------------------------------------|-----------|
-| `Spotify:BaseUrl`        | Web API base (`https://api.spotify.com`)            | **Yes**   |
-| `Spotify:AccountsUrl`    | Token endpoint base (`https://accounts.spotify.com`)| **Yes**   |
-| `Spotify:ClientId`       | OAuth client id (client-credentials flow)           | **Yes**   |
-| `Spotify:ClientSecret`   | OAuth client secret                                 | **Yes**   |
+| Key                      | Purpose                                             | Required | Default (`appsettings.json`)   |
+|--------------------------|-----------------------------------------------------|----------|--------------------------------|
+| `Spotify:BaseUrl`        | Web API base; must be absolute URI                  | **Yes**  | `https://api.spotify.com`      |
+| `Spotify:AccountsUrl`    | Token endpoint base; must be absolute URI           | **Yes**  | `https://accounts.spotify.com` |
+| `Spotify:ClientId`       | OAuth client id (client-credentials flow)           | **Yes**  | *(none — must be supplied)*    |
+| `Spotify:ClientSecret`   | OAuth client secret                                 | **Yes**  | *(none — must be supplied)*    |
 
 - **How to get client id/secret:** <https://developer.spotify.com/dashboard> → log in → *Create
   app* → copy the **Client ID** and **Client Secret**. No redirect URI is needed (this service
   uses the server-to-server **client-credentials** flow).
+- **Set them locally:**
+  ```powershell
+  dotnet user-secrets set "Spotify:ClientId" "<id>" --project src/ApiAggregator.Api
+  dotnet user-secrets set "Spotify:ClientSecret" "<secret>" --project src/ApiAggregator.Api
+  ```
+- The service exchanges these for a short-lived bearer at `{AccountsUrl}/api/token` and caches it
+  until just before it expires (ADR-0008); you only ever configure the id/secret.
 
 #### OpenWeatherMap — `OpenWeatherMap` section *(Planned — Plan 05, location endpoint)*
 

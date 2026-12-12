@@ -1,6 +1,10 @@
 # Plan 04 — Remaining providers (NewsAPI, Spotify)
 
-- Status: **Planned** (not started). Created 2026-12-12.
+- Status: **Implemented** (2026-12-12). NewsAPI and Spotify both landed behind the existing
+  `ISourceProvider` seam with no controller/aggregator change; build clean (0 warnings), 74 tests
+  green (+4 NewsAPI, +10 Spotify). ADR-0008 (Spotify token caching) written and accepted.
+  Outstanding: network-dependent live run against real NewsAPI/Spotify credentials. OpenWeatherMap
+  remains deferred to Plan 05 (location endpoint/seam) per the scope decision below.
 - Closes traceability rows (see `architecture.md` §4): proves **row 1** (easy to add an API —
   each provider is one `ISourceProvider` + DI registration, no controller/aggregator edit) and
   finally makes **rows 2 & 9** (≥3 external APIs fetched in parallel) real with live providers

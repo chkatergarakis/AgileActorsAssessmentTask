@@ -20,6 +20,8 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["NewsApi:ApiKey"] = "test-news-api-key",
+                ["Spotify:ClientId"] = "test-client-id",
+                ["Spotify:ClientSecret"] = "test-client-secret",
             });
         });
     }
