@@ -1,5 +1,5 @@
 # ADR-0011: Rolling-window stats + anomaly monitor — per-minute buckets, lock-free, logging-only
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-12
 
 ## Context

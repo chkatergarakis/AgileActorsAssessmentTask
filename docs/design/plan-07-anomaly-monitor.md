@@ -1,7 +1,11 @@
 # Plan 07 — Anomaly-logging background service
 
-- Status: **Proposed** (2026-12-12). Build order slice 7 (`architecture.md` §5). The last *functional*
-  slice; after it only the Plan 08 docs pass remains. Implements the one remaining bonus feature.
+- Status: **Implemented** (2026-12-12). Build order slice 7 (`architecture.md` §5). The last
+  *functional* slice; after it only the Plan 08 docs pass remains. Implements the one remaining bonus
+  feature. Build clean (0 warnings); **+10 tests** (5 `AnomalyMonitorTests`, 4 window-math/concurrency
+  cases in `InMemoryStatsStoreTests`, 1 `AnomalyMonitorOptionsValidationTests` `[Theory]`). ADR-0011
+  accepted. Like Plan 06, the monitor reads the in-memory store (no external provider), so there is
+  **no network-dependent live-verification follow-up**.
 - Closes traceability row (see `architecture.md` §4): **row 14** — "(Bonus) Anomaly logging background
   service: 5-min avg >50% over overall avg → logs anomaly".
 - Governing ADR: **ADR-0011** (rolling-window stats + anomaly monitor — *to be written with this slice*,

@@ -19,6 +19,50 @@ Pending items on top (most critical first); completed items below.
 
 ## Completed
 
+### Config-validation tests made hermetic to developer user-secrets (2026-12-12)
+
+The three fail-fast config tests (`StartupConfigValidationTests.Missing_openweathermap_api_key_fails_fast_at_startup`
+and the two `JwtOptionsValidationTests` omission cases) booted a bare `WebApplicationFactory<Program>`
+in the default **Development** environment, which loads the project's **user-secrets**. On a machine
+with those secrets set (this one has OWM/NewsApi/Spotify keys + `Jwt:SigningKey`/`Jwt:Users`), the
+"omitted" key was still supplied, so the host did not fail fast and the tests failed locally while
+passing in CI. Discovered during Plan 07, not caused by it.
+
+Fix: new `TestHelpers/ConfigValidationHost` runs the validation host in a non-Development environment
+(`"Testing"`) so user-secrets are never loaded (`appsettings.json` still loads for the non-secret
+shape), and exposes one complete valid secret set. Each negative test now starts from that full set
+and removes/breaks exactly the one key under test, so the thrown `OptionsValidationException` is
+attributable to that key. `StartupConfigValidationTests`, `JwtOptionsValidationTests`, and the new
+`AnomalyMonitorOptionsValidationTests` all use the helper. Verified on this machine (user-secrets
+present): **139/139 green** with no environment override needed.
+
+### Anomaly-logging background service — Plan 07 (2026-12-12)
+
+Implemented the bonus anomaly monitor (ADR-0011, `plan-07-anomaly-monitor.md`, architecture row 14):
+
+- **`BackgroundServices/AnomalyMonitor`**: a hosted `BackgroundService` whose `PeriodicTimer`
+  (constructed with the injected `TimeProvider`) paces calls to a synchronous, unit-testable
+  `Evaluate()`. For each source it logs one structured `Warning` (via `[LoggerMessage]` source-gen —
+  `source`, `recentAverageMs`, `overallAverageMs`, `ratioPercent`, `windowMinutes`) when the
+  recent-window average exceeds the overall average by more than the configured threshold. Two guards:
+  `OverallAverageMs > 0` (no-data/divide-by-zero) and `RecentRequests >= MinimumRequests` (noise).
+- **Rolling window added to the stats store** without touching `GET /api/stats`: `ProviderStat` gained
+  a `ConcurrentDictionary<long, MinuteBucket>` keyed by minute epoch (lock-free `GetOrAdd` +
+  `Interlocked`, memory bounded by prune-on-read + a write-side retention cap); `InMemoryStatsStore`
+  now takes `TimeProvider` and exposes `WindowSnapshot(window)` returning recent-vs-overall averages
+  per source. `IStatsStore.Record`'s signature is unchanged, so the `ResilientCaching*` decorators and
+  their tests were untouched (only the two that construct the store directly pass the clock they
+  already had).
+- **`AnomalyMonitorOptions`** (`ValidateDataAnnotations` + `ValidateOnStart`): `WindowMinutes`,
+  `ThresholdPercent`, `IntervalSeconds`, `MinimumRequests`, all required and positive (no in-code
+  defaults, no `Enabled` toggle). Non-secret shape in `appsettings.json`.
+- +10 tests (5 `AnomalyMonitorTests`, 4 window math/concurrency cases in `InMemoryStatsStoreTests`,
+  1 `AnomalyMonitorOptionsValidationTests` `[Theory]`). Build clean (0 warnings); **139 tests green**
+  (after the config-validation test-isolation fix below).
+
+Like Plan 06, the monitor is self-contained (reads the in-memory store, no external provider), so there
+is **no** network-dependent live-verification follow-up for this slice.
+
 ### JWT bearer authentication — Plan 06 (2026-12-12)
 
 Implemented the committed JWT slice (ADR-0010, `plan-06-jwt-auth.md`, architecture rows 12 & 13):

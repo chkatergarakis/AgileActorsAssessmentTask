@@ -1,13 +1,19 @@
 using ApiAggregator.Api.Configuration;
 using ApiAggregator.Api.Infrastructure.Stats;
+using ApiAggregator.Api.Tests.TestHelpers;
 using Microsoft.Extensions.Options;
 
 namespace ApiAggregator.Api.Tests.Stats;
 
 public sealed class InMemoryStatsStoreTests
 {
-    private static InMemoryStatsStore CreateStore(int fastMaxMs = 100, int slowMinMs = 200) =>
-        new(Options.Create(new StatsOptions { FastMaxMs = fastMaxMs, SlowMinMs = slowMinMs }));
+    private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private static InMemoryStatsStore CreateStore(
+        int fastMaxMs = 100, int slowMinMs = 200, TimeProvider? timeProvider = null) =>
+        new(
+            Options.Create(new StatsOptions { FastMaxMs = fastMaxMs, SlowMinMs = slowMinMs }),
+            timeProvider ?? TimeProvider.System);
 
     [Fact]
     public void Records_total_requests_and_average_response_time()
@@ -80,5 +86,82 @@ public sealed class InMemoryStatsStoreTests
         Assert.Equal(expected, news.TotalRequests);
         Assert.Equal(expected, news.Slow);
         Assert.Equal(250d, news.AverageResponseMs);
+    }
+
+    [Fact]
+    public void WindowSnapshot_separates_recent_calls_from_the_overall_average()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var store = CreateStore(timeProvider: clock);
+
+        // Two slow calls now...
+        store.Record("news", 1000);
+        store.Record("news", 1000);
+        // ...then two fast calls ten minutes later (outside a 5-minute window).
+        clock.Advance(TimeSpan.FromMinutes(10));
+        store.Record("news", 100);
+        store.Record("news", 100);
+
+        var news = Assert.Single(store.WindowSnapshot(TimeSpan.FromMinutes(5)).Sources);
+        Assert.Equal("news", news.Source);
+        Assert.Equal(2, news.RecentRequests);        // only the two recent fast calls
+        Assert.Equal(100d, news.RecentAverageMs);
+        Assert.Equal(550d, news.OverallAverageMs);    // (1000+1000+100+100)/4 — all calls
+    }
+
+    [Fact]
+    public void WindowSnapshot_excludes_calls_older_than_the_window_but_keeps_them_in_overall()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var store = CreateStore(timeProvider: clock);
+
+        store.Record("code", 500);
+        clock.Advance(TimeSpan.FromMinutes(30));
+
+        var code = Assert.Single(store.WindowSnapshot(TimeSpan.FromMinutes(5)).Sources);
+        Assert.Equal(0, code.RecentRequests);
+        Assert.Equal(0d, code.RecentAverageMs);
+        Assert.Equal(500d, code.OverallAverageMs);
+    }
+
+    [Fact]
+    public void WindowSnapshot_includes_the_current_minute_and_the_preceding_window()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var store = CreateStore(timeProvider: clock);
+
+        // One call per minute for five consecutive minutes; a 5-minute window covers all five.
+        for (var minute = 0; minute < 5; minute++)
+        {
+            store.Record("code", 200);
+            clock.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        // Clock is now at minute 5; window [minute 1 .. minute 5] should still hold the last four.
+        var code = Assert.Single(store.WindowSnapshot(TimeSpan.FromMinutes(5)).Sources);
+        Assert.Equal(4, code.RecentRequests);
+        Assert.Equal(200d, code.RecentAverageMs);
+        Assert.Equal(200d, code.OverallAverageMs);
+    }
+
+    [Fact]
+    public void WindowSnapshot_concurrent_writes_within_the_window_are_not_lost()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var store = CreateStore(timeProvider: clock);
+        const int workers = 16;
+        const int perWorker = 1_000;
+
+        Parallel.For(0, workers, _ =>
+        {
+            for (var i = 0; i < perWorker; i++)
+            {
+                store.Record("code", 100);
+            }
+        });
+
+        var code = Assert.Single(store.WindowSnapshot(TimeSpan.FromMinutes(5)).Sources);
+        Assert.Equal(workers * perWorker, code.RecentRequests);
+        Assert.Equal(100d, code.RecentAverageMs);
     }
 }

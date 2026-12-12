@@ -17,13 +17,18 @@ public sealed class InMemoryStatsStore : IStatsStore
         new(StringComparer.OrdinalIgnoreCase);
 
     private readonly StatsOptions _options;
+    private readonly TimeProvider _timeProvider;
 
-    public InMemoryStatsStore(IOptions<StatsOptions> options) => _options = options.Value;
+    public InMemoryStatsStore(IOptions<StatsOptions> options, TimeProvider timeProvider)
+    {
+        _options = options.Value;
+        _timeProvider = timeProvider;
+    }
 
     public void Record(string source, long elapsedMs)
     {
         var stat = _stats.GetOrAdd(source, static _ => new ProviderStat());
-        stat.Record(elapsedMs, Classify(elapsedMs));
+        stat.Record(elapsedMs, Classify(elapsedMs), CurrentMinute());
     }
 
     public StatsSnapshot Snapshot() => new()
@@ -33,6 +38,25 @@ public sealed class InMemoryStatsStore : IStatsStore
             .OrderBy(stat => stat.Source, StringComparer.OrdinalIgnoreCase)
             .ToList(),
     };
+
+    public WindowStatsSnapshot WindowSnapshot(TimeSpan window)
+    {
+        // Whole-minute granularity (ADR-0011): a 5-minute window covers the current minute plus the
+        // preceding four, i.e. minute buckets at or after (now - windowMinutes + 1).
+        var windowMinutes = (long)Math.Ceiling(window.TotalMinutes);
+        var fromMinute = CurrentMinute() - windowMinutes + 1;
+
+        return new WindowStatsSnapshot
+        {
+            Sources = _stats
+                .Select(entry => entry.Value.ToWindowSnapshot(entry.Key, fromMinute))
+                .OrderBy(stat => stat.Source, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+        };
+    }
+
+    /// <summary>The current UTC minute as a Unix-epoch minute index — the minute-bucket key.</summary>
+    private long CurrentMinute() => _timeProvider.GetUtcNow().ToUnixTimeSeconds() / 60;
 
     private PerformanceBucket Classify(long elapsedMs)
     {

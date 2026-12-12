@@ -17,4 +17,12 @@ public interface IStatsStore
 
     /// <summary>Point-in-time, per-source view of the recorded stats.</summary>
     StatsSnapshot Snapshot();
+
+    /// <summary>
+    /// Point-in-time, per-source comparison of each source's average response time over the most
+    /// recent <paramref name="window"/> against its all-time average, used by the anomaly monitor
+    /// (ADR-0011). Calls older than <paramref name="window"/> are excluded from the recent figures
+    /// but still count toward the overall average.
+    /// </summary>
+    WindowStatsSnapshot WindowSnapshot(TimeSpan window);
 }

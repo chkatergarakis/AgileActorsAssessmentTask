@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text;
+using ApiAggregator.Api.BackgroundServices;
 using ApiAggregator.Api.Configuration;
 using ApiAggregator.Api.Features.Auth;
 using ApiAggregator.Api.Features.Home;
@@ -53,6 +54,16 @@ builder.Services.AddOptions<StatsOptions>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 builder.Services.AddSingleton<IStatsStore, InMemoryStatsStore>();
+
+// --- Anomaly monitor (bonus; traceability row 14, ADR-0011) ---
+// A hosted service that periodically logs a warning when a provider's recent-window average response
+// time exceeds its overall average by more than the configured threshold. Settings are validated at
+// startup; a missing/invalid AnomalyMonitor section fails fast (no defaults, no Enabled toggle).
+builder.Services.AddOptions<AnomalyMonitorOptions>()
+    .Bind(builder.Configuration.GetSection(AnomalyMonitorOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddHostedService<AnomalyMonitor>();
 
 // --- Caching (in-memory; cuts redundant provider calls, TTL-bound fallback source — ADR-0007) ---
 builder.Services.AddMemoryCache();

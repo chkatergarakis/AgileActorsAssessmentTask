@@ -95,7 +95,7 @@ it and the test that proves it. This is the build checklist for the vertical sli
 | 11| Stats in-memory, thread-safe/concurrency-safe          | `InMemoryStatsStore` (`ConcurrentDictionary`/`Interlocked`) | Parallel writes from N tasks → no lost updates             |
 | 12| (Committed) JWT bearer auth ✅                         | `Features/Auth/` (`AuthController` + `TokenService`, HS256) + `[Authorize]` on the 3 data controllers; `POST /api/auth/token` public (ADR-0010) | `TokenServiceTests`, `AuthControllerTests`, `AuthEndpointTests` (valid→200; missing/expired/forged→401; public endpoints anonymous) |
 | 13| Fail-fast on missing required config ✅                | `Configuration/` options validation at startup (`JwtOptions` incl. signing-key length + non-empty users) | `StartupConfigValidationTests`, `JwtOptionsValidationTests` (missing JWT secret / users / short key / provider key → startup throws) |
-| 14| (Bonus) Anomaly logging background service             | `BackgroundServices/` anomaly monitor                       | 5-min avg >50% over overall avg → logs anomaly             |
+| 14| (Bonus) Anomaly logging background service ✅          | `BackgroundServices/AnomalyMonitor` + rolling-window stats (`WindowSnapshot`, ADR-0011) | `AnomalyMonitorTests` (anomaly/within-threshold/noise-guard/zero-overall/multi-source); `InMemoryStatsStoreTests` window math + concurrency |
 | 15| Classic structured app logging (info/warn/error)       | Serilog under `ILogger<T>` + `LoggerMessage` source-gen     | Captured log records assert level + structured properties  |
 | 16| Inbound API request/response audit + correlation id    | `Infrastructure/Logging/RequestResponseLoggingMiddleware`   | Logs method+full URL+status+elapsed; same correlation id across events; **no header** logged |
 | 17| Outbound provider request/response logging             | `Infrastructure/Logging/ProviderLoggingHandler` (`DelegatingHandler`) | Logs method+full URL+status+elapsed per provider call; **no header** logged; body only when toggle on |
@@ -121,6 +121,9 @@ and cross-cutting pipeline on one provider before widening.
    (`ILocationProvider` + `ResilientCachingLocationProvider`). (row 3)
 6. **JWT** ✅ (Plan 06, ADR-0010): `POST /api/auth/token` (public, HS256) + `[Authorize]` on the
    three data endpoints + `JwtOptions` fail-fast config validation + tests. (rows 12, 13)
-7. **Bonus**: anomaly background service. (row 14)
+7. **Bonus** ✅ (Plan 07, ADR-0011): `BackgroundServices/AnomalyMonitor` — a hosted service that logs
+   a warning when a provider's recent-window average response time exceeds its overall average by more
+   than the configured threshold. Adds a per-minute rolling window to the stats store
+   (`WindowSnapshot`) without changing `GET /api/stats`. (row 14)
 8. **Docs**: README + Postman collection + configuration-guide; final traceability pass. (row 7)
 ```

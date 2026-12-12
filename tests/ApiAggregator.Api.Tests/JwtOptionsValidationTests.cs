@@ -1,6 +1,4 @@
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
+using ApiAggregator.Api.Tests.TestHelpers;
 using Microsoft.Extensions.Options;
 
 namespace ApiAggregator.Api.Tests;
@@ -11,31 +9,22 @@ namespace ApiAggregator.Api.Tests;
 /// startup rather than issuing tokens no one can validate or falling back to a default user
 /// (<c>BUSINESS_REQUIREMENTS.md</c> §3.4, ADR-0010).
 /// </summary>
+/// <remarks>
+/// Each test starts from the complete valid secret set (<see cref="ConfigValidationHost"/>) and then
+/// removes or breaks exactly the JWT setting under test, so the thrown
+/// <see cref="OptionsValidationException"/> is attributable to that setting. The host runs in a
+/// non-Development environment so the developer's local user-secrets cannot supply the omitted key
+/// (see <see cref="ConfigValidationHost"/>).
+/// </remarks>
 public sealed class JwtOptionsValidationTests
 {
-    // Every provider secret present so the single JWT setting under test is the only failure.
-    // Jwt:Issuer / Jwt:Audience / Jwt:AccessTokenLifetimeSeconds come from the app's appsettings.json.
-    private static Dictionary<string, string?> ProviderSecrets() => new()
-    {
-        ["NewsApi:ApiKey"] = "test-news-api-key",
-        ["Spotify:ClientId"] = "test-client-id",
-        ["Spotify:ClientSecret"] = "test-client-secret",
-        ["OpenWeatherMap:ApiKey"] = "test-owm-api-key",
-    };
-
-    private static WebApplicationFactory<Program> FactoryWith(Dictionary<string, string?> config) =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(config)));
-
     [Fact]
     public void Missing_signing_key_fails_fast_at_startup()
     {
-        var config = ProviderSecrets();
-        config["Jwt:Users:0:Username"] = "u";
-        config["Jwt:Users:0:Password"] = "p";
-        // Jwt:SigningKey intentionally omitted.
+        var config = ConfigValidationHost.RequiredSecrets();
+        config.Remove("Jwt:SigningKey");
 
-        using var factory = FactoryWith(config);
+        using var factory = ConfigValidationHost.Create(config);
 
         Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
     }
@@ -43,11 +32,11 @@ public sealed class JwtOptionsValidationTests
     [Fact]
     public void No_configured_users_fails_fast_at_startup()
     {
-        var config = ProviderSecrets();
-        config["Jwt:SigningKey"] = "a-valid-signing-key-at-least-32-bytes-long";
-        // No Jwt:Users entries.
+        var config = ConfigValidationHost.RequiredSecrets();
+        config.Remove("Jwt:Users:0:Username");
+        config.Remove("Jwt:Users:0:Password");
 
-        using var factory = FactoryWith(config);
+        using var factory = ConfigValidationHost.Create(config);
 
         Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
     }
@@ -55,12 +44,10 @@ public sealed class JwtOptionsValidationTests
     [Fact]
     public void Signing_key_too_short_for_hs256_fails_fast_at_startup()
     {
-        var config = ProviderSecrets();
+        var config = ConfigValidationHost.RequiredSecrets();
         config["Jwt:SigningKey"] = "too-short";
-        config["Jwt:Users:0:Username"] = "u";
-        config["Jwt:Users:0:Password"] = "p";
 
-        using var factory = FactoryWith(config);
+        using var factory = ConfigValidationHost.Create(config);
 
         Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
     }

@@ -43,7 +43,7 @@ public sealed class ResilientCachingProviderTests
             new MemoryCache(new MemoryCacheOptions()),
             Options.Create(new CacheOptions { TtlSeconds = ttlSeconds, FallbackMaxStaleSeconds = fallbackMaxStaleSeconds }),
             clock);
-        var stats = new InMemoryStatsStore(Options.Create(new StatsOptions { FastMaxMs = 100, SlowMinMs = 200 }));
+        var stats = new InMemoryStatsStore(Options.Create(new StatsOptions { FastMaxMs = 100, SlowMinMs = 200 }), clock);
         var inner = new FakeProvider();
         var sut = new ResilientCachingProvider(inner, cache, stats, clock);
         return (sut, inner, stats, clock);
