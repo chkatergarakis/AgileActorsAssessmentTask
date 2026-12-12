@@ -15,12 +15,12 @@ public sealed class GitHubProvider : ISourceProvider
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    private readonly HttpClient _http;
+    private readonly HttpClient _client;
     private readonly ILogger<GitHubProvider> _logger;
 
-    public GitHubProvider(HttpClient http, ILogger<GitHubProvider> logger)
+    public GitHubProvider(HttpClient client, ILogger<GitHubProvider> logger)
     {
-        _http = http;
+        _client = client;
         _logger = logger;
     }
 
@@ -34,7 +34,7 @@ public sealed class GitHubProvider : ISourceProvider
             var q = BuildQualifiedQuery(query);
             var url = $"search/repositories?q={Uri.EscapeDataString(q)}&per_page={query.PageSize}";
 
-            using var response = await _http.GetAsync(url, cancellationToken);
+            using var response = await _client.GetAsync(url, cancellationToken);
             response.EnsureSuccessStatusCode();
 
             var payload = await response.Content
