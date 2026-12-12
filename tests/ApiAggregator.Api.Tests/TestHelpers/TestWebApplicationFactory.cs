@@ -22,6 +22,7 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>
                 ["NewsApi:ApiKey"] = "test-news-api-key",
                 ["Spotify:ClientId"] = "test-client-id",
                 ["Spotify:ClientSecret"] = "test-client-secret",
+                ["OpenWeatherMap:ApiKey"] = "test-owm-api-key",
             });
         });
     }

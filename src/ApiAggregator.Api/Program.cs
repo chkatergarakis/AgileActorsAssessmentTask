@@ -11,6 +11,7 @@ using ApiAggregator.Api.Infrastructure.Stats;
 using ApiAggregator.Api.Providers;
 using ApiAggregator.Api.Providers.GitHub;
 using ApiAggregator.Api.Providers.NewsApi;
+using ApiAggregator.Api.Providers.OpenWeatherMap;
 using ApiAggregator.Api.Providers.Spotify;
 using Microsoft.Extensions.Options;
 using Serilog;
@@ -156,6 +157,27 @@ spotifyClient.AddResilienceHandler("provider-http", (pipeline, context) =>
         pipeline, context.ServiceProvider.GetRequiredService<IOptions<ResilienceOptions>>().Value));
 spotifyClient.AddHttpMessageHandler<ProviderLoggingHandler>();
 spotifyClient.AddHttpMessageHandler<SpotifyAuthHandler>();
+
+// --- OpenWeatherMap provider (location-only; typed HttpClient) ---
+// The API key is OpenWeatherMap's required 'appid' query parameter (no header option exists), so the
+// provider appends it to the URL — it is required, so a missing key fails startup (ADR-0009). Same
+// handler order as the search providers: resilience OUTSIDE the logging handler so each retry is
+// logged. The ILocationProvider wrapping + location endpoint land in Plan 05 step 2.
+builder.Services.AddOptions<OpenWeatherMapOptions>()
+    .Bind(builder.Configuration.GetSection(OpenWeatherMapOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+var openWeatherMapClient = builder.Services.AddHttpClient<OpenWeatherMapProvider>((serviceProvider, client) =>
+{
+    var options = serviceProvider.GetRequiredService<IOptions<OpenWeatherMapOptions>>().Value;
+    var baseUrl = options.BaseUrl.EndsWith('/') ? options.BaseUrl : options.BaseUrl + "/";
+    client.BaseAddress = new Uri(baseUrl);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("ApiAggregator/1.0");
+});
+openWeatherMapClient.AddResilienceHandler("provider-http", (pipeline, context) =>
+    ProviderResiliencePipeline.Configure(
+        pipeline, context.ServiceProvider.GetRequiredService<IOptions<ResilienceOptions>>().Value));
+openWeatherMapClient.AddHttpMessageHandler<ProviderLoggingHandler>();
 
 // Wrap every provider in the shared execution pipeline (cache → stats → fallback, ADR-0007).
 // SearchAggregator depends on IEnumerable<ISourceProvider>, so this needs no controller/aggregator change.
