@@ -49,15 +49,32 @@ wall-clock around the inner call and is the single source of truth for elapsed (
 `IStatsStore` and overwrites `ProviderResult.ElapsedMs`); **cache hits and fallback-from-cache
 are not recorded** (no outbound call occurred).
 
-**Fallback source — fresh-TTL cache only (option (b)).** On the `Error` branch the decorator
-serves the **existing fresh cache entry if it is still within `Cache:Ttl`**, relabelled
-`Fallback`; if no unexpired entry exists for that key it returns `Error`. No separate
-long-lived snapshot is kept — fallback reuses the one cache entry the caching concern already
-maintains, so it costs nothing extra and serves only recent data (bounded staleness ≤ `Cache:Ttl`).
-Fallback is therefore query-specific and time-bounded: a down provider with no recent identical
-call simply degrades to `Error`. Served items are tagged `Fallback` (not `Ok`) so a consumer can
-tell the data is a recent cached snapshot, not live. The last-known-good alternative (a) was
-rejected to avoid serving arbitrarily stale data and a second cache entry.
+**Fallback source — bounded `stale-if-error` (two windows on one entry).**
+
+> **Why not "fresh-TTL only" (the originally-recorded option (b)).** That design was
+> self-contradictory: with a single fresh-TTL entry and *short-circuit on hit*, the error-path
+> "serve the unexpired entry" branch is **unreachable**. If a fresh entry existed, the cache hit
+> already returned it and the provider was never called; if the provider *was* called, the entry
+> had already missed — so the same lookup misses again on the error path. Pure fresh-TTL caching
+> therefore masks an outage only *while the cache is fresh* and produces **no** `Fallback` status
+> at all. A real "serve cached data when the origin fails" needs the entry retained **past** its
+> fresh lifetime — exactly the HTTP `stale-if-error` pattern.
+
+So one cached entry is governed by **two ages measured from when it was written**:
+
+- **Fresh window** (`Cache:TtlSeconds`) — within it, a cache hit short-circuits and returns `Ok`
+  (the redundant-call optimisation; an outage here is invisible because live data isn't needed).
+- **Stale-if-error window** (`Cache:FallbackMaxStaleSeconds`, must be `>= TtlSeconds`) — past
+  fresh but within this age, the entry is **not** served proactively (so stale data is never
+  returned on the happy path), but **is** served on the `Error` branch, relabelled `Fallback`.
+- **Beyond** `FallbackMaxStaleSeconds` the entry is evicted; a down provider then degrades to
+  `Error`.
+
+This keeps the single-entry simplicity (no second store) while making the `Fallback` path
+genuinely reachable and bounding how stale fallback data can be. Served fallback items are tagged
+`Fallback` (not `Ok`) and carry the entry's original fetch time so a consumer can see the data is
+cached-stale, not live. The cache service therefore exposes two reads: a fresh `TryGet` (for the
+short-circuit) and a `TryGetStale` (used only on the error branch).
 
 ## Alternatives
 
@@ -77,18 +94,20 @@ return. We would have had to make providers re-throw, abandoning the "never thro
 its resilience guarantee. Splitting the layers keeps the contract and puts each concern where it
 can actually observe the fault.
 
-**Fallback source — options weighed (chose (b)):**
-- **(a) Last-known-good cache entry** — on each success, also write a long-/no-expiry snapshot;
-  on failure serve it as `Fallback`, else `Error`. Demonstrates "fallback when a provider is
-  unavailable" even after long outages, but costs a second cache entry and can serve arbitrarily
-  stale data. *Rejected* in favour of bounded staleness.
-- **(b) Fresh-TTL cache only — CHOSEN.** Fall back to the unexpired cache entry if one exists;
-  nothing outside the `Cache:Ttl` window. Reuses the single entry the caching concern already
-  keeps (no extra storage), and guarantees fallback data is at most `Cache:Ttl` old. Limitation
-  accepted: fallback only works for `Cache:Ttl` after the last successful identical call; beyond
-  that the source degrades to `Error`.
-- **(c) Empty degraded result** — no cached data; failure is always `Error` with empty items and
-  an error note. Simplest of all; arguably doesn't satisfy the brief's "fallback mechanism".
+**Fallback source — options weighed (chose bounded `stale-if-error`):**
+- **(a) Unbounded last-known-good** — retain a no-expiry snapshot; serve it on failure however old.
+  Demonstrates fallback even after long outages, but can serve *arbitrarily* stale data. *Rejected*
+  in favour of a bounded staleness window.
+- **(b) Fresh-TTL cache only** — serve only an entry still within `Cache:Ttl`. *Rejected as
+  unimplementable:* combined with short-circuit-on-hit the error-path lookup is unreachable (see
+  the boxed note under Decision), so it yields caching with **no** real fallback.
+- **bounded `stale-if-error` — CHOSEN.** One entry, two windows: fresh (`TtlSeconds`) for the
+  short-circuit, and `FallbackMaxStaleSeconds` (`>= TtlSeconds`) during which the entry may be
+  served on error as `Fallback`. Single store (no second snapshot), a reachable `Fallback` path,
+  and a hard cap on how stale fallback data can be. This is essentially (a) with a bound — the
+  standard HTTP `stale-if-error` semantics.
+- **(c) Empty degraded result** — no cached data; failure is always `Error` with empty items.
+  Simplest, but doesn't satisfy the brief's "fallback mechanism".
 - **(d) Static/placeholder payload** — return a canned per-source placeholder. Cheap, but
   misleading data; rejected as not useful for this service.
 
@@ -103,9 +122,12 @@ can actually observe the fault.
 - One new dependency (`Microsoft.Extensions.Http.Resilience`).
 - A decorator adds one indirection layer per provider — acceptable and mockable in tests; the
   decorator is unit-tested directly against fake inner providers.
-- Fallback is bounded to `Cache:Ttl` (option (b)): data served on failure is at most one TTL old,
-  but a provider down longer than `Cache:Ttl` (or never successfully called for that query)
-  degrades to `Error` rather than `Fallback`. This is an accepted limitation; if longer-outage
-  coverage is needed later, switching to a last-known-good store (option (a)) is a localised
-  change to the decorator's `Error` branch and would be recorded as a superseding ADR.
+- Fallback data served on error is **at most `Cache:FallbackMaxStaleSeconds` old**: a provider
+  down longer than that (or never successfully called for that query) degrades to `Error` rather
+  than `Fallback`. Widening the outage coverage is a config change (raise
+  `FallbackMaxStaleSeconds`), not a code change.
+- The cache from Plan 03 step 2 (`InMemoryCacheService`, built fresh-TTL-only) must be extended in
+  step 3: retain entries until `FallbackMaxStaleSeconds` instead of evicting at `TtlSeconds`, and
+  add a `TryGetStale` read. `CacheOptions` gains `FallbackMaxStaleSeconds` with a cross-field
+  `>= TtlSeconds` rule (so it now implements `IValidatableObject`).
 ```

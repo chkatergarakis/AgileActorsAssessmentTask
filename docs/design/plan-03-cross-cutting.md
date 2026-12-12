@@ -4,10 +4,10 @@
 - Closes traceability rows (see `architecture.md` §4): 5 (error handling + transient retry +
   fallback), 8 (caching), 10 (stats endpoint), 11 (stats thread-safe). Also lets us finally make
   good on the deferred parallelism assertion from Plan 01 (rows 2/9) using a deliberately slow fake.
-- Relevant ADRs: 0005 (interface seams — `ICacheService`/`IStatsStore`), 0003 (feature/shared
-  folders), 0004 (DTO/domain separation). **New ADR to write with this slice:** ADR-0007
-  "Provider execution pipeline" — records the decorator-over-`ISourceProvider` choice and the
-  two-layer resilience split below (a third reader would question both).
+- Relevant ADRs: **0007 (provider execution pipeline — accepted)** records the
+  decorator-over-`ISourceProvider` choice, the two-layer resilience split, and the bounded
+  `stale-if-error` fallback below; 0005 (interface seams — `ICacheService`/`IStatsStore`),
+  0003 (feature/shared folders), 0004 (DTO/domain separation).
 
 ## Goal
 
@@ -20,8 +20,8 @@ tests. No new endpoint except `GET /api/stats`; no new external provider (those 
 2. **Caching** — cut redundant outbound calls; a cache hit is served without an outbound call and
    is **not** counted in stats.
 3. **Resilience/fallback** — retry transient HTTP failures; when a provider is ultimately
-   unavailable, degrade to `fallback` (last-known-good) or `error` without failing the whole
-   request.
+   unavailable, serve a bounded-stale cached result as `fallback` (`stale-if-error`) or degrade to
+   `error`, without failing the whole request.
 
 All three hang off a single **provider execution pipeline**: a decorator implementing
 `ISourceProvider` that wraps the real provider. Because `SearchAggregator` already depends on
@@ -41,13 +41,13 @@ src/ApiAggregator.Api/
 ├── appsettings.json                              # CHANGE: Cache, Stats, Resilience sections
 ├── ApiAggregator.Api.csproj                      # CHANGE: add Microsoft.Extensions.Http.Resilience
 ├── Configuration/
-│   ├── CacheOptions.cs                           # NEW: Ttl (+ DataAnnotations + ValidateOnStart)
-│   ├── StatsOptions.cs                           # NEW: FastMaxMs=100, SlowMinMs=200 thresholds
+│   ├── CacheOptions.cs                           # [done step 2; EXTEND step 3] TtlSeconds + FallbackMaxStaleSeconds (>= Ttl, IValidatableObject)
+│   ├── StatsOptions.cs                           # [done step 1] FastMaxMs=100, SlowMinMs=200 thresholds
 │   └── ResilienceOptions.cs                      # NEW: RetryCount, BaseDelayMs, TimeoutSeconds
 ├── Infrastructure/
 │   ├── Caching/
-│   │   ├── ICacheService.cs                      # NEW: TryGet / Set — one TTL-bound entry per key
-│   │   └── InMemoryCacheService.cs               # NEW: IMemoryCache-backed; key = source + query
+│   │   ├── ICacheService.cs                      # [done step 2; EXTEND step 3] add TryGetStale (fresh TryGet + stale-if-error read)
+│   │   └── InMemoryCacheService.cs               # [done step 2; EXTEND step 3] retain to FallbackMaxStale; serve stale on error
 │   ├── Stats/
 │   │   ├── IStatsStore.cs                        # NEW: Record(source, elapsedMs); Snapshot()
 │   │   ├── InMemoryStatsStore.cs                 # NEW: ConcurrentDictionary<string, ProviderStat>
@@ -87,17 +87,28 @@ tests/ApiAggregator.Api.Tests/
   - *Fallback* lives in the **decorator**, driven by `ProviderResult.Status`, not by exceptions —
     because providers never throw (they already catch and return `ProviderResult.Failed`, see
     `GitHubProvider.cs:47`). So after retries are exhausted and the provider returns `Error`, the
-    decorator serves the **unexpired cache entry** as `Fallback`; if no entry exists within
-    `Cache:Ttl`, it returns `Error`. This is what finally exercises the `SourceStatus.Fallback`
-    value (today unused). (Fallback source = option (b), ADR-0007.)
+    decorator serves a **stale cached entry** (within the stale window) as `Fallback`; if none is
+    available it returns `Error`. This is what finally exercises the `SourceStatus.Fallback` value
+    (today unused). (Fallback = bounded `stale-if-error`, ADR-0007.)
 
-- **Fallback reuses the single cache entry — fresh-TTL only (ADR-0007 option (b)).** There is
-  **one** entry per key: the **fresh** entry written on success, expiring after `Cache:Ttl`. On a
-  cache hit it short-circuits redundant calls; on a provider `Error` the decorator serves that
-  same entry *if it is still unexpired*, relabelled `Fallback`. No separate long-lived snapshot is
-  kept, so fallback data is at most `Cache:Ttl` old and a provider down longer than one TTL (or
-  never called for that query) degrades to `Error`. Cache key = `source + normalised query`
-  (query text, from/to, language, pageSize) so it is stable and collision-free across providers.
+- **Fallback = bounded `stale-if-error`, one entry, two windows (ADR-0007).** One entry per key,
+  with two ages measured from when it was written:
+  - **Fresh** (`Cache:TtlSeconds`): a cache hit short-circuits and returns `Ok` (the redundant-call
+    cut). While fresh, an outage is invisible — live data isn't needed.
+  - **Stale-if-error** (`Cache:FallbackMaxStaleSeconds`, `>= TtlSeconds`): past fresh but within
+    this age, the entry is **not** served proactively (no stale data on the happy path) but **is**
+    served on the `Error` branch, relabelled `Fallback` and tagged with its original fetch time.
+  - **Beyond** `FallbackMaxStaleSeconds`: evicted; a down provider degrades to `Error`.
+
+  > **Why not plain fresh-TTL (the original option (b)):** with short-circuit-on-hit the error-path
+  > lookup is unreachable — a fresh entry is already returned by the hit, and once the provider is
+  > called the entry has already missed. Fresh-TTL-only yields caching with **no** reachable
+  > `Fallback`. Retaining the entry past fresh (this `stale-if-error` window) is what makes the
+  > fallback real. The cache service exposes a fresh `TryGet` (short-circuit) and a `TryGetStale`
+  > (error branch only).
+
+  Cache key = `source + normalised query` (query text, from/to, language, pageSize) so it is stable
+  and collision-free across providers.
 
 - **Stats recording placement & rules.** The decorator measures wall-clock around the inner
   provider call (post-retry, externally-observed latency) and is the single source of truth for
@@ -117,8 +128,8 @@ tests/ApiAggregator.Api.Tests/
   (default 200), `average` = everything in between (100–200 inclusive). Thresholds come from
   `StatsOptions`; the brief calls them "indicative, tweakable".
 
-- **Config: no silent fallbacks (project rule).** `Cache:Ttl`, `Stats` thresholds and
-  `Resilience` values are committed as **non-secret config in `appsettings.json`** and validated
+- **Config: no silent fallbacks (project rule).** `Cache` (`TtlSeconds`, `FallbackMaxStaleSeconds`),
+  `Stats` thresholds and `Resilience` values are committed as **non-secret config in `appsettings.json`** and validated
   at startup (`AddOptions<T>().Bind().ValidateDataAnnotations().ValidateOnStart()`), so they are
   tweakable without being defaulted silently in code. If any is missing, startup fails fast —
   consistent with row 13 and the CLAUDE.md rule. (No in-code default substitution, so no memory
@@ -147,14 +158,16 @@ timing matters; never hit live providers.
    fast/average/average/average/slow respectively (asserts the `<`/`>` boundary semantics above).
 3. **Stats store — concurrency (row 11).** Fan out M tasks × K records across several sources via
    `Parallel.For`; assert totals equal `M×K` with **no lost updates** and correct per-source split.
-4. **Cache service.** Miss returns default; after `Set`, a `TryGet` within TTL hits; past TTL it
-   misses (entry evicted); keys for different queries don't collide.
-5. **Pipeline — cache hit.** Second identical call is served from cache: inner provider invoked
-   **once**, and stats recorded **once** (the hit adds nothing). (row 8)
-6. **Pipeline — fallback (option (b)).** Inner provider returns `Error` while an unexpired cache
-   entry exists → decorator returns those cached items with `Status = Fallback`; stats still
-   records the failed attempt. With no entry (never cached, or past `Cache:Ttl` — assert via
-   `FakeTimeProvider` advanced beyond TTL) → returns `Status = Error`, empty items. (row 5)
+4. **Cache service.** `TryGet` misses on an unknown key; hits within `TtlSeconds`; misses once
+   fresh TTL elapses. `TryGetStale` still returns the entry between `TtlSeconds` and
+   `FallbackMaxStaleSeconds`, then misses beyond it. Keys for different queries don't collide.
+5. **Pipeline — cache hit.** Second identical call (within fresh TTL) is served from cache: inner
+   provider invoked **once**, and stats recorded **once** (the hit adds nothing). (row 8)
+6. **Pipeline — fallback (stale-if-error).** Seed a success, advance `FakeTimeProvider` past fresh
+   TTL but within the stale window, then make the provider return `Error` → decorator returns the
+   stale cached items with `Status = Fallback` (tagged with fetch time); stats still records the
+   failed attempt. Advance beyond `FallbackMaxStaleSeconds` (or never cached) → `Status = Error`,
+   empty items. (row 5)
 7. **Pipeline — stats on miss.** A cold `ok` call records exactly one stats entry for the source
    with the decorator-measured elapsed, and the returned `ElapsedMs` equals what was recorded.
 8. **Resilience handler.** A handler returning `503, 503, 200` results in one successful
@@ -172,9 +185,10 @@ timing matters; never hit live providers.
 - Running the API: two identical `GET /api/aggregate/search?query=aggregator&sources=code` calls
   show one outbound GitHub call in the logs (second served from cache); `GET /api/stats` reports
   GitHub's request count, average ms, and bucket distribution.
-- Forcing GitHub failure (e.g. bad base URL) within `Cache:Ttl` of one good identical call
-  degrades that source to `fallback` in the response while the request still returns 200;
-  past the TTL (or with no prior call) the source shows `error` and the request still returns 200.
+- Forcing GitHub failure (e.g. bad base URL) after one good identical call, once the entry is past
+  fresh TTL but within `FallbackMaxStaleSeconds`, degrades that source to `fallback` in the
+  response while the request still returns 200; beyond the stale window (or with no prior call) the
+  source shows `error` and the request still returns 200.
 - Omitting a required `Cache`/`Stats`/`Resilience` setting makes startup throw (fail-fast).
 
 ## Verification
