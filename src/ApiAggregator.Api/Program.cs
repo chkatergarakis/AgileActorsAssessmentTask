@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ApiAggregator.Api.Configuration;
 using ApiAggregator.Api.Features.Search;
+using ApiAggregator.Api.Infrastructure.Caching;
 using ApiAggregator.Api.Infrastructure.Logging;
 using ApiAggregator.Api.Infrastructure.Stats;
 using ApiAggregator.Api.Providers;
@@ -38,6 +39,14 @@ builder.Services.AddOptions<StatsOptions>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 builder.Services.AddSingleton<IStatsStore, InMemoryStatsStore>();
+
+// --- Caching (in-memory; cuts redundant provider calls, TTL-bound fallback source — ADR-0007) ---
+builder.Services.AddMemoryCache();
+builder.Services.AddOptions<CacheOptions>()
+    .Bind(builder.Configuration.GetSection(CacheOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddSingleton<ICacheService, InMemoryCacheService>();
 
 // --- Request/response logging (concerns 2 & 3) ---
 builder.Services.AddOptions<RequestLoggingOptions>()
