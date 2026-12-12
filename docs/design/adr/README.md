@@ -50,3 +50,4 @@ old, and mark the old one `Superseded by ADR-XXXX`.
 | [0008](0008-spotify-token-caching.md) | Spotify access-token caching — provider-local singleton, not the shared cache | Accepted |
 | [0009](0009-location-endpoint-seam.md) | Location endpoint — sibling `ILocationProvider` seam, mirrored pipeline decorator | Accepted |
 | [0010](0010-jwt-authentication.md) | JWT bearer authentication — stateless HS256, config-defined users, fail-fast | Accepted |
+| [0011](0011-rolling-window-stats-anomaly-monitor.md) | Rolling-window stats + anomaly monitor — per-minute buckets, lock-free, logging-only | Proposed |
