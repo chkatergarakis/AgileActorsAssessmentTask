@@ -2,7 +2,7 @@ namespace ApiAggregator.Api.Models;
 
 // Typed section payloads carried by LocationSectionResult.Payload (ADR-0009). Unlike search's
 // single NormalizedItem, the location dashboard's sections are deliberately different shapes, so
-// each has its own record. The news payloads land with the news location provider (Plan 05 step 2).
+// each has its own record.
 
 /// <summary>
 /// Current-weather payload for the <c>weather</c> section. <see cref="TempC"/> carries the numeric
@@ -16,4 +16,23 @@ public sealed record WeatherData
 
     /// <summary>Short condition label (OpenWeatherMap <c>weather[0].main</c>, e.g. <c>Clear</c>).</summary>
     public required string Condition { get; init; }
+}
+
+/// <summary>Headlines payload for the <c>news</c> section.</summary>
+public sealed record NewsHeadlines
+{
+    public required IReadOnlyList<Headline> Items { get; init; }
+}
+
+/// <summary>A single news headline in the <c>news</c> section.</summary>
+public sealed record Headline
+{
+    public required string Title { get; init; }
+
+    public string? Url { get; init; }
+
+    public DateTimeOffset? PublishedAt { get; init; }
+
+    /// <summary>Publishing source name (e.g. <c>Reuters</c>).</summary>
+    public string? Source { get; init; }
 }

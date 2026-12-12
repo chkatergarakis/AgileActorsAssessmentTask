@@ -4,6 +4,11 @@ Pending items on top (most critical first); completed items below.
 
 ## Pending
 
+- **Plan 05 — live end-to-end verification pending (network-dependent).** OpenWeatherMap
+  normalisation, the location composite (weather + news), parallel fan-out and the location cache/
+  stats/fallback pipeline are proven by unit tests but not yet observed against the live providers
+  (needs a real OpenWeatherMap key in user-secrets; NewsAPI key already configured in Plan 04). Same
+  category as the Plan 03/04 items below.
 - **Plan 04 — live end-to-end verification pending (network-dependent).** NewsAPI + Spotify
   normalisation, the three-provider parallel fan-out, and Spotify's token caching are proven by
   unit tests but not yet observed against the live providers (needs a real NewsAPI key and Spotify
@@ -13,6 +18,28 @@ Pending items on top (most critical first); completed items below.
   observed against live GitHub.
 
 ## Completed
+
+### Location endpoint + OpenWeatherMap — Plan 05 (2026-12-12)
+
+Added the second aggregation endpoint, `GET /api/aggregate/location`, a composite dashboard, and
+the fourth provider — built in the two steps requested (ADR-0009, `plan-05-location-endpoint.md`,
+architecture row 3):
+
+- **Location seam** (`Providers/`): `ILocationProvider` (sibling of `ISourceProvider`),
+  `ProviderLocationQuery`, `LocationSectionResult` (typed `object? Payload`); payload records
+  `WeatherData`/`NewsHeadlines`/`Headline` in `Models/LocationPayloads.cs`.
+- **Step 1 — OpenWeatherMap** (`Providers/OpenWeatherMap/`): `/data/2.5/weather`; key as the
+  required `appid` query param (no header option — accepted log-URL exposure); `OpenWeatherMapOptions`
+  with `ApiKey` required (fail-fast). +5 tests.
+- **Step 2 — endpoint**: `NewsApiLocationProvider` (reuses NewsAPI wire models, records in the same
+  `news` stats bucket); `ResilientCachingLocationProvider` decorator mirroring the search pipeline
+  (cache → stats → stale-if-error); `CacheKey.For(section, ProviderLocationQuery)` with a `loc|`
+  prefix so location entries never collide with search; `Features/Location/` (controller +
+  request/response DTOs + `LocationAggregator`). +19 tests (news provider, aggregator, location
+  pipeline, cache-key isolation, controller validation, OWM fail-fast config).
+- Each location provider registered wrapped in `ResilientCachingLocationProvider`; `SearchController`/
+  `SearchAggregator` and the search providers unchanged. `TestWebApplicationFactory` supplies the new
+  `OpenWeatherMap:ApiKey`. Build clean (0 warnings); **103 tests green** (was 74).
 
 ### Remaining search providers — Plan 04 (2026-12-12)
 

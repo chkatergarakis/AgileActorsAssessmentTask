@@ -1,6 +1,11 @@
 # Plan 05 — Location endpoint (`GET /api/aggregate/location`) + OpenWeatherMap
 
-- Status: **Proposed** (2026-12-12). Not yet implemented — this is the build plan for slice 5.
+- Status: **Implemented** (2026-12-12). Built in two steps — (1) the OpenWeatherMap provider + the
+  `ILocationProvider` seam, (2) the `/api/aggregate/location` endpoint (NewsAPI location provider,
+  `ResilientCachingLocationProvider`, `LocationAggregator`/controller). Build clean (0 warnings),
+  **103 tests green** (was 74; +5 OWM, +24 endpoint/pipeline/cache/controller/config). Outstanding:
+  network-dependent live run against real OpenWeatherMap/NewsAPI credentials (same category as the
+  Plan 03/04 items). ADR-0009 accepted.
 - Closes traceability rows (see `architecture.md` §4): completes **row 3** (second aggregation
   endpoint returning a composite object) and makes the fourth provider real. Reinforces **rows 2 &
   9** (parallel fan-out) and **rows 5, 8, 10, 11** (resilience/fallback, caching, stats, thread-safe

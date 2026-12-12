@@ -84,7 +84,7 @@ it and the test that proves it. This is the build checklist for the vertical sli
 |---|--------------------------------------------------------|-------------------------------------------------------------|------------------------------------------------------------|
 | 1 | ASP.NET Core service; easy to add an API               | `ISourceProvider` + DI registration; no endpoint change     | Adding a fake provider surfaces in results without controller edits |
 | 2 | ≥3 external APIs fetched in parallel                   | `Aggregation/*` fans out with `Task.WhenAll`                | Concurrency test: total time ≈ slowest provider, not sum   |
-| 3 | Endpoint returning aggregated data                     | `AggregateController` → `/api/aggregate/search` & `/location`| Endpoint returns merged envelope / composite object        |
+| 3 | Endpoint returning aggregated data ✅                  | `SearchController` → `/api/aggregate/search` (merged list); `LocationController` → `/api/aggregate/location` (composite, ADR-0009)| `SearchAggregatorTests`, `LocationAggregatorTests`, `LocationControllerTests` |
 | 4 | Filter + sort (date, relevance, category)              | Merge step applies `sortBy`/`order`/`category`/date bounds  | Sort by date/relevance/title; category filter; order asc/desc |
 | 5 | Error handling + transient retry + fallback            | `Resilience/` Polly retry; failing provider → `fallback`/`error` status | Provider that throws/times out → its status degrades, response still 200 with other sources |
 | 6 | Unit tests (reliability/correctness)                   | `ApiAggregator.Api.Tests`                                   | (this whole column)                                        |
@@ -116,8 +116,9 @@ and cross-cutting pipeline on one provider before widening.
    `ISourceProvider` + normalisation test). Demonstrates row 1. (OpenWeatherMap is
    location-only — it has no `/search` behaviour — so it lands in slice 5 with the
    `location` seam, not here; see `plan-04-remaining-providers.md` "Scope decision".)
-5. **Second endpoint**: `GET /api/aggregate/location` (weather + news composite), adding
-   the **OpenWeatherMap** provider and the location-capable provider seam. (row 3)
+5. **Second endpoint** ✅ (Plan 05, ADR-0009): `GET /api/aggregate/location` (weather + news
+   composite), adding the **OpenWeatherMap** provider and the location-capable provider seam
+   (`ILocationProvider` + `ResilientCachingLocationProvider`). (row 3)
 6. **JWT**: `/api/auth/token` + `[Authorize]` + fail-fast config validation + tests. (rows 12, 13)
 7. **Bonus**: anomaly background service. (row 14)
 8. **Docs**: README + Postman collection + configuration-guide; final traceability pass. (row 7)

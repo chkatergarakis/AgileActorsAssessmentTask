@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ApiAggregator.Api.Configuration;
+using ApiAggregator.Api.Features.Location;
 using ApiAggregator.Api.Features.Search;
 using ApiAggregator.Api.Infrastructure.Caching;
 using ApiAggregator.Api.Infrastructure.Logging;
@@ -179,6 +180,23 @@ openWeatherMapClient.AddResilienceHandler("provider-http", (pipeline, context) =
         pipeline, context.ServiceProvider.GetRequiredService<IOptions<ResilienceOptions>>().Value));
 openWeatherMapClient.AddHttpMessageHandler<ProviderLoggingHandler>();
 
+// --- NewsAPI location provider (reuses NewsApiOptions; its own typed HttpClient) ---
+// The news section of the location dashboard. Same NewsAPI credentials/base URL as the search
+// provider (bound from the already-registered NewsApiOptions), its own typed client with the same
+// handler order. Key via the X-Api-Key header so it stays out of logged URLs.
+var newsApiLocationClient = builder.Services.AddHttpClient<NewsApiLocationProvider>((serviceProvider, client) =>
+{
+    var options = serviceProvider.GetRequiredService<IOptions<NewsApiOptions>>().Value;
+    var baseUrl = options.BaseUrl.EndsWith('/') ? options.BaseUrl : options.BaseUrl + "/";
+    client.BaseAddress = new Uri(baseUrl);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("ApiAggregator/1.0");
+    client.DefaultRequestHeaders.Add("X-Api-Key", options.ApiKey);
+});
+newsApiLocationClient.AddResilienceHandler("provider-http", (pipeline, context) =>
+    ProviderResiliencePipeline.Configure(
+        pipeline, context.ServiceProvider.GetRequiredService<IOptions<ResilienceOptions>>().Value));
+newsApiLocationClient.AddHttpMessageHandler<ProviderLoggingHandler>();
+
 // Wrap every provider in the shared execution pipeline (cache → stats → fallback, ADR-0007).
 // SearchAggregator depends on IEnumerable<ISourceProvider>, so this needs no controller/aggregator change.
 builder.Services.AddTransient<ISourceProvider>(sp => new ResilientCachingProvider(
@@ -197,8 +215,25 @@ builder.Services.AddTransient<ISourceProvider>(sp => new ResilientCachingProvide
     sp.GetRequiredService<IStatsStore>(),
     sp.GetRequiredService<TimeProvider>()));
 
+// Wrap every location provider in the location pipeline (cache → stats → fallback, ADR-0009).
+// LocationAggregator depends on IEnumerable<ILocationProvider>, so adding a section needs no
+// controller/aggregator change.
+builder.Services.AddTransient<ILocationProvider>(sp => new ResilientCachingLocationProvider(
+    sp.GetRequiredService<OpenWeatherMapProvider>(),
+    sp.GetRequiredService<ICacheService>(),
+    sp.GetRequiredService<IStatsStore>(),
+    sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddTransient<ILocationProvider>(sp => new ResilientCachingLocationProvider(
+    sp.GetRequiredService<NewsApiLocationProvider>(),
+    sp.GetRequiredService<ICacheService>(),
+    sp.GetRequiredService<IStatsStore>(),
+    sp.GetRequiredService<TimeProvider>()));
+
 // --- Search feature ---
 builder.Services.AddScoped<ISearchAggregator, SearchAggregator>();
+
+// --- Location feature ---
+builder.Services.AddScoped<ILocationAggregator, LocationAggregator>();
 
 var app = builder.Build();
 

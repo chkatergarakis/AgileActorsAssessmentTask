@@ -55,4 +55,45 @@ public sealed class CacheKeyTests
 
         Assert.NotEqual(baseline, withDates);
     }
+
+    private static ProviderLocationQuery LocationQuery(
+        string? city = "athens", string? country = null, string? units = "metric",
+        string? lang = "en", int maxHeadlines = 5)
+        => new() { City = city, Country = country, Units = units, Lang = lang, MaxHeadlines = maxHeadlines };
+
+    [Fact]
+    public void Location_key_does_not_collide_with_a_search_key_for_the_same_source()
+    {
+        // A "news" search and a "news" location lookup must never share a cache entry (ADR-0009).
+        var searchKey = CacheKey.For(SourceKeys.News, Query(query: "athens"));
+        var locationKey = CacheKey.For(SourceKeys.News, LocationQuery(city: "athens"));
+
+        Assert.NotEqual(searchKey, locationKey);
+        Assert.StartsWith("loc|", locationKey);
+    }
+
+    [Fact]
+    public void Identical_location_queries_produce_the_same_key()
+    {
+        Assert.Equal(
+            CacheKey.For(SourceKeys.Weather, LocationQuery()),
+            CacheKey.For(SourceKeys.Weather, LocationQuery()));
+    }
+
+    [Theory]
+    [InlineData("london", null, "metric", "en", 5)]
+    [InlineData("athens", "gr", "metric", "en", 5)]
+    [InlineData("athens", null, "imperial", "en", 5)]
+    [InlineData("athens", null, "metric", "el", 5)]
+    [InlineData("athens", null, "metric", "en", 10)]
+    public void Any_meaningful_location_difference_produces_a_different_key(
+        string? city, string? country, string? units, string? lang, int maxHeadlines)
+    {
+        var baseline = CacheKey.For(SourceKeys.Weather, LocationQuery());
+
+        var other = CacheKey.For(SourceKeys.Weather,
+            LocationQuery(city: city, country: country, units: units, lang: lang, maxHeadlines: maxHeadlines));
+
+        Assert.NotEqual(baseline, other);
+    }
 }

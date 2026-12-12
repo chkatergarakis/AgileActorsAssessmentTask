@@ -20,6 +20,24 @@ public static class CacheKey
             query.To?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty,
             query.PageSize.ToString(CultureInfo.InvariantCulture));
 
+    /// <summary>
+    /// Builds the stable cache key for one location-section call. Carries the normalised location
+    /// parts a provider varies on (city/coords/country/units/lang/maxHeadlines). The <c>loc</c>
+    /// prefix guarantees a location entry never collides with a search entry for the same source
+    /// (e.g. a <c>news</c> search vs. a <c>news</c> location lookup) — see ADR-0009.
+    /// </summary>
+    public static string For(string section, ProviderLocationQuery query) =>
+        string.Join('|',
+            "loc",
+            section,
+            Normalize(query.City),
+            query.Lat?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            query.Lon?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            Normalize(query.Country),
+            Normalize(query.Units),
+            Normalize(query.Lang),
+            query.MaxHeadlines.ToString(CultureInfo.InvariantCulture));
+
     private static string Normalize(string? value) =>
         (value ?? string.Empty).Trim().ToLowerInvariant();
 }
