@@ -44,6 +44,7 @@ public sealed class SearchAggregator : ISearchAggregator
                 Status = result.Status.ToString().ToLowerInvariant(),
                 Count = result.Items.Count,
                 ElapsedMs = result.ElapsedMs,
+                StaleAsOf = result.StaleAsOf,
             });
 
         var merged = results.SelectMany(result => result.Items);

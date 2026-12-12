@@ -1,6 +1,8 @@
 # Plan 03 — Cross-cutting on the skeleton (stats, caching, resilience/fallback)
 
-- Status: Planned
+- Status: Implemented (2026-12-12) — stats store, caching, resilience/fallback, and the
+  parallelism timing test all landed; build clean (0 warnings), 60 tests green. Outstanding: the
+  network-dependent live-run verification.
 - Closes traceability rows (see `architecture.md` §4): 5 (error handling + transient retry +
   fallback), 8 (caching), 10 (stats endpoint), 11 (stats thread-safe). Also lets us finally make
   good on the deferred parallelism assertion from Plan 01 (rows 2/9) using a deliberately slow fake.

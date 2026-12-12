@@ -5,6 +5,8 @@ using ApiAggregator.Api.Configuration;
 using ApiAggregator.Api.Features.Search;
 using ApiAggregator.Api.Infrastructure.Caching;
 using ApiAggregator.Api.Infrastructure.Logging;
+using ApiAggregator.Api.Infrastructure.Pipeline;
+using ApiAggregator.Api.Infrastructure.Resilience;
 using ApiAggregator.Api.Infrastructure.Stats;
 using ApiAggregator.Api.Providers;
 using ApiAggregator.Api.Providers.GitHub;
@@ -61,13 +63,19 @@ builder.Services.AddSingleton(serviceProvider =>
 });
 builder.Services.AddTransient<ProviderLoggingHandler>();
 
+// --- Resilience (transient-fault retry + timeout on provider HTTP calls — ADR-0007) ---
+builder.Services.AddOptions<ResilienceOptions>()
+    .Bind(builder.Configuration.GetSection(ResilienceOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
 // --- GitHub provider (typed HttpClient) ---
 // GitHub requires a User-Agent; the token is optional and only raises the rate limit.
 builder.Services.AddOptions<GitHubOptions>()
     .Bind(builder.Configuration.GetSection(GitHubOptions.SectionName))
     .ValidateDataAnnotations()
     .ValidateOnStart();
-builder.Services.AddHttpClient<GitHubProvider>((serviceProvider, client) =>
+var gitHubClient = builder.Services.AddHttpClient<GitHubProvider>((serviceProvider, client) =>
 {
     var options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>().Value;
     var baseUrl = options.BaseUrl.EndsWith('/') ? options.BaseUrl : options.BaseUrl + "/";
@@ -78,9 +86,21 @@ builder.Services.AddHttpClient<GitHubProvider>((serviceProvider, client) =>
     {
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", options.Token);
     }
-})
-.AddHttpMessageHandler<ProviderLoggingHandler>();
-builder.Services.AddTransient<ISourceProvider>(sp => sp.GetRequiredService<GitHubProvider>());
+});
+// Resilience is registered first so it sits OUTSIDE the logging handler: each retry re-enters the
+// logging handler and is logged as its own attempt (ADR-0006/0007).
+gitHubClient.AddResilienceHandler("provider-http", (pipeline, context) =>
+    ProviderResiliencePipeline.Configure(
+        pipeline, context.ServiceProvider.GetRequiredService<IOptions<ResilienceOptions>>().Value));
+gitHubClient.AddHttpMessageHandler<ProviderLoggingHandler>();
+
+// Wrap every provider in the shared execution pipeline (cache → stats → fallback, ADR-0007).
+// SearchAggregator depends on IEnumerable<ISourceProvider>, so this needs no controller/aggregator change.
+builder.Services.AddTransient<ISourceProvider>(sp => new ResilientCachingProvider(
+    sp.GetRequiredService<GitHubProvider>(),
+    sp.GetRequiredService<ICacheService>(),
+    sp.GetRequiredService<IStatsStore>(),
+    sp.GetRequiredService<TimeProvider>()));
 
 // --- Search feature ---
 builder.Services.AddScoped<ISearchAggregator, SearchAggregator>();

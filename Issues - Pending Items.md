@@ -4,9 +4,36 @@ Pending items on top (most critical first); completed items below.
 
 ## Pending
 
-_None._
+- **Plan 03 — live end-to-end verification pending (network-dependent).** Cache-hit-on-second-call,
+  `/api/stats` population, and stale-if-error fallback are proven by unit tests but not yet
+  observed against live GitHub.
 
 ## Completed
+
+### Cross-cutting slice — Plan 03 (2026-12-12)
+
+Implemented the three graded cross-cutting concerns on the GitHub skeleton (ADR-0007,
+`docs/design/plan-03-cross-cutting.md`, architecture rows 5, 8, 10, 11):
+
+- **Thread-safe stats store** (`Infrastructure/Stats/`): `IStatsStore` + `InMemoryStatsStore`
+  (`ConcurrentDictionary` + `Interlocked` `ProviderStat`), per-source totals/avg and
+  fast/average/slow buckets; `GET /api/stats` (`Features/Stats/`).
+- **Caching** (`Infrastructure/Caching/`): `ICacheService` + `InMemoryCacheService` over
+  `IMemoryCache`, TimeProvider-driven expiry, `CacheKey.For(source, query)`.
+- **Resilience/fallback**: HTTP-layer retry+timeout via `Microsoft.Extensions.Http.Resilience`
+  (`Infrastructure/Resilience/ProviderResiliencePipeline`, added outside the logging handler so
+  retries are logged); fallback as bounded `stale-if-error` in the `ResilientCachingProvider`
+  decorator (`Infrastructure/Pipeline/`), surfaced as `SourceStatus.Fallback` + `StaleAsOf`.
+- Config added with fail-fast validation: `Cache` (`TtlSeconds`, `FallbackMaxStaleSeconds` with a
+  cross-field rule), `Resilience` (`RetryCount`, `BaseDelayMs`, `TimeoutSeconds`).
+- 25 new unit tests (stats, cache, cache key, decorator, resilience pipeline); 59 total green,
+  0 warnings. `SearchController`/`SearchAggregator` unchanged except one surfaced `StaleAsOf` field.
+
+Earlier in the same effort, tightened config to remove in-code defaults from `GitHubOptions`
+(`BaseUrl` now required + URI-validated; dead `DefaultPageSize` removed) and `RequestLoggingOptions`
+(`MaxBodyChars` now required), both now `ValidateOnStart`.
+
+### Logging implementation — Plan 02 (2026-12-11)
 
 ### Logging implementation — Plan 02 (2026-12-11)
 

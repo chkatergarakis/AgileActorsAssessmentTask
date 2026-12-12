@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using ApiAggregator.Api.Features.Search;
 using ApiAggregator.Api.Models;
 using ApiAggregator.Api.Providers;
@@ -127,5 +128,36 @@ public sealed class SearchAggregatorTests
         Assert.Single(response.Items);                                   // still got the healthy source
         Assert.Equal("error", response.Sources[SourceKeys.News].Status);
         Assert.Equal("ok", response.Sources[SourceKeys.Code].Status);
+    }
+
+    [Fact]
+    public async Task Fans_out_providers_in_parallel_so_total_time_tracks_the_slowest()
+    {
+        var delay = TimeSpan.FromMilliseconds(200);
+        var code = new DelayingProvider(SourceKeys.Code, delay, [Apple]);
+        var news = new DelayingProvider(SourceKeys.News, delay, [Banana]);
+        var sut = Aggregator(code, news);
+
+        var stopwatch = Stopwatch.StartNew();
+        var response = await sut.AggregateAsync(Request(), CancellationToken.None);
+        stopwatch.Stop();
+
+        Assert.Equal(2, response.Items.Count); // both providers contributed
+        // Parallel fan-out ⇒ total ≈ the slowest (~200ms), not the sum (~400ms). The 350ms ceiling
+        // sits between the two so it distinguishes parallel from sequential while tolerating CI jitter.
+        Assert.True(stopwatch.ElapsedMilliseconds < 350,
+            $"expected parallel execution (<350ms) but took {stopwatch.ElapsedMilliseconds}ms");
+    }
+
+    /// <summary>An <see cref="ISourceProvider"/> that waits <c>delay</c> before returning, to prove fan-out concurrency.</summary>
+    private sealed class DelayingProvider(string source, TimeSpan delay, IReadOnlyList<NormalizedItem> items) : ISourceProvider
+    {
+        public string Source => source;
+
+        public async Task<ProviderResult> SearchAsync(ProviderSearchQuery query, CancellationToken cancellationToken)
+        {
+            await Task.Delay(delay, cancellationToken);
+            return ProviderResult.Ok(source, items, (long)delay.TotalMilliseconds);
+        }
     }
 }

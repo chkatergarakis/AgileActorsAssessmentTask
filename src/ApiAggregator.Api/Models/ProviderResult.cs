@@ -19,6 +19,12 @@ public sealed record ProviderResult
     /// <summary>Error detail when <see cref="Status"/> is not <see cref="SourceStatus.Ok"/>.</summary>
     public string? Error { get; init; }
 
+    /// <summary>
+    /// When <see cref="Status"/> is <see cref="SourceStatus.Fallback"/>, the time the served
+    /// (stale) data was originally fetched, so a consumer can judge its age. Null otherwise.
+    /// </summary>
+    public DateTimeOffset? StaleAsOf { get; init; }
+
     public static ProviderResult Ok(string source, IReadOnlyList<NormalizedItem> items, long elapsedMs) =>
         new() { Source = source, Status = SourceStatus.Ok, Items = items, ElapsedMs = elapsedMs };
 

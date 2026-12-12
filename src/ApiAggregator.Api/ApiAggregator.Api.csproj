@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />
     <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
     <!-- Pin away from the vulnerable 11.0.0 pulled transitively via
          Serilog.Settings.Configuration → Microsoft.Extensions.DependencyModel (NU1903). -->
