@@ -4,6 +4,11 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Enables `dotnet user-secrets` for local secret storage (NewsAPI key, Spotify client
+         id/secret, JWT signing secret, …). The id keys a plaintext file under
+         %APPDATA%\Microsoft\UserSecrets\<id>\secrets.json — outside the repo, never committed.
+         See docs/design/configuration-guide.md. -->
+    <UserSecretsId>98c15159-c629-4618-a3b2-dd5d785c093e</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
