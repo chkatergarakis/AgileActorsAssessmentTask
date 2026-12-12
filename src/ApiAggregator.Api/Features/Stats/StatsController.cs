@@ -1,10 +1,12 @@
 using ApiAggregator.Api.Infrastructure.Stats;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ApiAggregator.Api.Features.Stats;
 
 /// <summary>Exposes the in-memory provider stats collected across requests.</summary>
 [ApiController]
+[Authorize]
 [Route("api/stats")]
 public sealed class StatsController : ControllerBase
 {

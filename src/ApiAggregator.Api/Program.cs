@@ -1,7 +1,9 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text;
 using ApiAggregator.Api.Configuration;
+using ApiAggregator.Api.Features.Auth;
 using ApiAggregator.Api.Features.Home;
 using ApiAggregator.Api.Features.Location;
 using ApiAggregator.Api.Features.Search;
@@ -15,7 +17,9 @@ using ApiAggregator.Api.Providers.GitHub;
 using ApiAggregator.Api.Providers.NewsApi;
 using ApiAggregator.Api.Providers.OpenWeatherMap;
 using ApiAggregator.Api.Providers.Spotify;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -239,6 +243,40 @@ builder.Services.AddScoped<ISearchAggregator, SearchAggregator>();
 // --- Location feature ---
 builder.Services.AddScoped<ILocationAggregator, LocationAggregator>();
 
+// --- JWT authentication (committed scope; ADR-0010) ---
+// The three /api/* data endpoints are protected with [Authorize]; POST /api/auth/token is the one
+// public issuer. Validation is stateless (signature + issuer/audience/lifetime on every request;
+// no stored token state). SigningKey and the Users passwords are secrets (user-secrets / env);
+// a missing signing key, a key too short for HS256, or an empty user list fails startup (row 13).
+builder.Services.AddOptions<JwtOptions>()
+    .Bind(builder.Configuration.GetSection(JwtOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddScoped<ITokenService, TokenService>();
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer();
+// Build the validation parameters from the same validated JwtOptions (single source of truth),
+// not a second config read. ClockSkew is tightened from the 5-minute default so expiry is meaningful.
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<IOptions<JwtOptions>>((bearer, jwtOptions) =>
+    {
+        var jwt = jwtOptions.Value;
+        bearer.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwt.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwt.Audience,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SigningKey)),
+            ClockSkew = TimeSpan.FromSeconds(30),
+        };
+    });
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
 
 // Concern 2: must run first so it wraps the whole pipeline and establishes the correlation id.
@@ -251,10 +289,17 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-// Public landing page + liveness probe. Both are deliberately anonymous: when the JWT slice adds
-// [Authorize] to the /api/* endpoints, these must stay outside it so a browser/monitor can reach
-// them without a token. The welcome page only advertises the OpenAPI link when it is actually
-// mapped (dev-only), so it never points at a 404.
+// Authentication then authorization, after routing and before the endpoints. The request/response
+// logging middleware above stays outermost so even a 401 is logged with its correlation id. Only the
+// three data controllers carry [Authorize]; everything else (the token endpoint, "/", "/health")
+// stays public (ADR-0010).
+app.UseAuthentication();
+app.UseAuthorization();
+
+// Public landing page + liveness probe. Both are deliberately anonymous: the /api/* data endpoints
+// carry [Authorize], but these sit outside the controllers so a browser/monitor can reach them
+// without a token. The welcome page only advertises the OpenAPI link when it is actually mapped
+// (dev-only), so it never points at a 404.
 var appVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
 // Rendered once: the template and both substitutions are fixed for the lifetime of the process.
 var homeHtml = HomePage.Render(app.Environment.ContentRootPath, appVersion, app.Environment.IsDevelopment());

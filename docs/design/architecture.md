@@ -93,8 +93,8 @@ it and the test that proves it. This is the build checklist for the vertical sli
 | 9 | Parallelism to cut response time                       | same as #2                                                  | same as #2                                                 |
 | 10| Stats endpoint: per-API total + avg + buckets          | `StatsController` + `IStatsStore`; buckets fast/avg/slow    | Recording math; bucketing at threshold boundaries          |
 | 11| Stats in-memory, thread-safe/concurrency-safe          | `InMemoryStatsStore` (`ConcurrentDictionary`/`Interlocked`) | Parallel writes from N tasks → no lost updates             |
-| 12| (Committed) JWT bearer auth                            | `Auth/` + `[Authorize]`; `POST /api/auth/token`             | Valid token 200; missing/expired/invalid → 401; token issue |
-| 13| Fail-fast on missing required config                   | `Configuration/` options validation at startup             | Missing JWT secret / users / required key → startup throws |
+| 12| (Committed) JWT bearer auth ✅                         | `Features/Auth/` (`AuthController` + `TokenService`, HS256) + `[Authorize]` on the 3 data controllers; `POST /api/auth/token` public (ADR-0010) | `TokenServiceTests`, `AuthControllerTests`, `AuthEndpointTests` (valid→200; missing/expired/forged→401; public endpoints anonymous) |
+| 13| Fail-fast on missing required config ✅                | `Configuration/` options validation at startup (`JwtOptions` incl. signing-key length + non-empty users) | `StartupConfigValidationTests`, `JwtOptionsValidationTests` (missing JWT secret / users / short key / provider key → startup throws) |
 | 14| (Bonus) Anomaly logging background service             | `BackgroundServices/` anomaly monitor                       | 5-min avg >50% over overall avg → logs anomaly             |
 | 15| Classic structured app logging (info/warn/error)       | Serilog under `ILogger<T>` + `LoggerMessage` source-gen     | Captured log records assert level + structured properties  |
 | 16| Inbound API request/response audit + correlation id    | `Infrastructure/Logging/RequestResponseLoggingMiddleware`   | Logs method+full URL+status+elapsed; same correlation id across events; **no header** logged |
@@ -119,7 +119,8 @@ and cross-cutting pipeline on one provider before widening.
 5. **Second endpoint** ✅ (Plan 05, ADR-0009): `GET /api/aggregate/location` (weather + news
    composite), adding the **OpenWeatherMap** provider and the location-capable provider seam
    (`ILocationProvider` + `ResilientCachingLocationProvider`). (row 3)
-6. **JWT**: `/api/auth/token` + `[Authorize]` + fail-fast config validation + tests. (rows 12, 13)
+6. **JWT** ✅ (Plan 06, ADR-0010): `POST /api/auth/token` (public, HS256) + `[Authorize]` on the
+   three data endpoints + `JwtOptions` fail-fast config validation + tests. (rows 12, 13)
 7. **Bonus**: anomaly background service. (row 14)
 8. **Docs**: README + Postman collection + configuration-guide; final traceability pass. (row 7)
 ```

@@ -19,6 +19,32 @@ Pending items on top (most critical first); completed items below.
 
 ## Completed
 
+### JWT bearer authentication — Plan 06 (2026-12-12)
+
+Implemented the committed JWT slice (ADR-0010, `plan-06-jwt-auth.md`, architecture rows 12 & 13):
+
+- **`Features/Auth/`**: `AuthController` (`[AllowAnonymous] POST /api/auth/token`), `TokenRequest`/
+  `TokenResponse` DTOs, and `ITokenService`/`TokenService` (HS256 minting via
+  `JwtSecurityTokenHandler`, `TimeProvider`-driven `iat`/`exp`, fixed-time credential compare that
+  never reveals which field was wrong).
+- **`[Authorize]`** on the three data controllers (`SearchController`, `LocationController`,
+  `StatsController`); `POST /api/auth/token`, `/`, and `/health` stay public. `UseAuthentication`/
+  `UseAuthorization` wired after HTTPS redirection and before `MapControllers`, with the logging
+  middleware still outermost (401s stay correlated). JWT bearer validation params built from the
+  validated `JwtOptions` (single source of truth); `ClockSkew` tightened to 30s.
+- **`JwtOptions`** (fail-fast `ValidateDataAnnotations` + `ValidateOnStart`): required `SigningKey`
+  (≥ 32 bytes for HS256), `Issuer`, `Audience`, positive `AccessTokenLifetimeSeconds`, and a
+  non-empty `Users` list — missing/short/empty aborts startup (row 13). Non-secret shape in
+  `appsettings.json`; `SigningKey` + user passwords are secrets.
+- `TestWebApplicationFactory` extended with the Jwt secrets + `CreateBearerToken`/
+  `CreateAuthenticatedClient` helpers; `StatsEndpointTests` updated to send a bearer. +23 tests
+  (`TokenServiceTests`, `AuthControllerTests`, `AuthEndpointTests`, `JwtOptionsValidationTests`).
+- Pinned **Microsoft.Bcl.Cryptography 10.0.16** to clear NU1903 (GHSA-jhxf-6qff-p2jg) pulled
+  transitively via the JwtBearer package. Build clean (0 warnings); **126 tests green** (was 103).
+
+Auth is self-contained (no external provider), so — unlike Plans 03/04/05 — there is **no
+network-dependent live-verification follow-up** for this slice.
+
 ### Location endpoint + OpenWeatherMap — Plan 05 (2026-12-12)
 
 Added the second aggregation endpoint, `GET /api/aggregate/location`, a composite dashboard, and

@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ApiAggregator.Api.Features.Location;
 
 /// <summary>Composite location dashboard across the aggregated location sources.</summary>
 [ApiController]
+[Authorize]
 [Route("api/aggregate")]
 public sealed class LocationController : ControllerBase
 {

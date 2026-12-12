@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ApiAggregator.Api.Features.Search;
 
 /// <summary>Unified keyword search across the aggregated sources.</summary>
 [ApiController]
+[Authorize]
 [Route("api/aggregate")]
 public sealed class SearchController : ControllerBase
 {

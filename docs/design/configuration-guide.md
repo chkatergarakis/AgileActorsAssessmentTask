@@ -4,9 +4,8 @@ How to configure the API Aggregator service: where to get each credential, how t
 priority order of configuration sources, and the theory (Microsoft's guidance) behind the
 recommended storage. This is the reference the root `README.md` and `architecture.md` point at.
 
-> **Status.** GitHub, NewsAPI and Spotify are implemented today. OpenWeatherMap and JWT are
-> planned (Plans 05–06); their settings are documented here in advance and clearly marked
-> **Planned** so the shape is known, but they are not yet read by the running service.
+> **Status.** All four providers (GitHub, NewsAPI, Spotify, OpenWeatherMap) and JWT authentication
+> are implemented and read by the running service (Plans 01–06).
 
 ---
 
@@ -122,16 +121,37 @@ blocks local development.
 - **How to get the key:** <https://home.openweathermap.org/users/sign_up> → *API keys* tab. A new
   key can take up to ~2 hours to activate.
 
-### 2.2 Security — `Jwt` section *(Planned — Plan 06)*
+### 2.2 Security — `Jwt` section
 
-| Key               | Purpose                                                | Required |
-|-------------------|--------------------------------------------------------|----------|
-| `Jwt:SigningKey`  | Secret used to sign/validate bearer tokens (≥ 32 bytes)| **Yes**  |
-| `Jwt:Issuer`      | Expected token issuer                                  | **Yes**  |
-| `Jwt:Audience`    | Expected token audience                                | **Yes**  |
+| Key                        | Purpose                                                      | Required | Secret |
+|----------------------------|--------------------------------------------------------------|----------|--------|
+| `Jwt:SigningKey`           | HS256 secret used to sign/validate bearer tokens (≥ 32 bytes)| **Yes**  | Yes    |
+| `Jwt:Users:N:Username`     | Username of a configured credential pair (`N` = 0, 1, …)     | **Yes** (≥ 1 user) | No |
+| `Jwt:Users:N:Password`     | Password for that user                                       | **Yes**  | Yes    |
+| `Jwt:Issuer`               | Expected token issuer (`iss`)                                | **Yes**  | No     |
+| `Jwt:Audience`             | Expected token audience (`aud`)                              | **Yes**  | No     |
 
-- **How to get it:** you generate it — it is a shared secret, not obtained from a third party.
-  Use a long random value, e.g. `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`.
+- **No default user, fail-fast:** a missing signing key, a key shorter than 32 bytes, or an empty
+  `Jwt:Users` list aborts startup (`BUSINESS_REQUIREMENTS.md` §3.4, ADR-0010) — there is no built-in
+  user to fall back to.
+- **Only `SigningKey` and the `Users` passwords are secrets** → user-secrets / environment variables,
+  never committed. `Issuer`, `Audience`, and `AccessTokenLifetimeSeconds` (§2.3) are non-secret and
+  live in `appsettings.json`.
+- **How to get the signing key:** you generate it — it is a shared secret, not obtained from a third
+  party. Use a long random value, e.g.
+  `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`.
+- **Set them locally:**
+  ```powershell
+  dotnet user-secrets set "Jwt:SigningKey" "<32+ byte secret>" --project src/ApiAggregator.Api
+  dotnet user-secrets set "Jwt:Users:0:Username" "alice" --project src/ApiAggregator.Api
+  dotnet user-secrets set "Jwt:Users:0:Password" "<password>" --project src/ApiAggregator.Api
+  # Add more users by incrementing the index (Jwt:Users:1:…, Jwt:Users:2:…):
+  dotnet user-secrets set "Jwt:Users:1:Username" "bob" --project src/ApiAggregator.Api
+  dotnet user-secrets set "Jwt:Users:1:Password" "<password>" --project src/ApiAggregator.Api
+  ```
+- **Obtaining a token:** `POST /api/auth/token` with `{ "username", "password" }` returns
+  `{ accessToken, tokenType: "Bearer", expiresIn }`; send `Authorization: Bearer <accessToken>` to
+  the three `/api/*` data endpoints.
 
 ### 2.3 Behaviour (non-secret, live in `appsettings.json`)
 
@@ -148,6 +168,7 @@ defaulted in code.
 | `Resilience:RetryCount`          | Retry attempts after first failure (exp. backoff + jitter)     | `3`     |
 | `Resilience:BaseDelayMs`         | Base delay before first retry, ms                              | `200`   |
 | `Resilience:TimeoutSeconds`      | Per-call timeout, seconds                                      | `10`    |
+| `Jwt:AccessTokenLifetimeSeconds` | Issued-token lifetime, seconds (the `expiresIn` returned to callers) | `3600`  |
 | `RequestLogging:MaxBodyChars`    | Truncation length for logged bodies                            | `4096`  |
 | `RequestLogging:IncludeApiBodies`      | Log inbound bodies; **unset ⇒ on in Development, off in Production** | *(env)* |
 | `RequestLogging:IncludeProviderBodies` | Log outbound provider bodies; same env-defaulting             | *(env)* |

@@ -24,7 +24,7 @@ public sealed class StatsEndpointTests : IClassFixture<TestWebApplicationFactory
         store.Record("code", 50);   // fast
         store.Record("code", 150);  // average
 
-        var client = _factory.CreateClient();
+        var client = _factory.CreateAuthenticatedClient();
         var response = await client.GetAsync("/api/stats");
 
         response.EnsureSuccessStatusCode();

@@ -1,8 +1,11 @@
 # Plan 06 — JWT bearer auth (`POST /api/auth/token` + `[Authorize]`)
 
-- Status: **Not started** (planned 2026-12-12). Build order slice 6 (`architecture.md` §5). Close the
-  one remaining committed-but-unimplemented feature: protect the three data endpoints behind JWT and
-  issue tokens from a single public endpoint.
+- Status: **Implemented** (2026-12-12). Build order slice 6 (`architecture.md` §5). Closed the one
+  remaining committed-but-unimplemented feature: the three data endpoints are protected behind JWT
+  and tokens are issued from a single public endpoint. Build clean (0 warnings), **126 tests green**
+  (was 103; +23 — `TokenServiceTests`, `AuthControllerTests`, `AuthEndpointTests`,
+  `JwtOptionsValidationTests`). ADR-0010 accepted. Auth is self-contained (no external provider), so
+  unlike Plans 03/04/05 there is **no network-dependent live-verification follow-up**.
 - Closes traceability rows (see `architecture.md` §4): **row 12** (JWT bearer auth: valid token →
   200; missing/expired/invalid → 401; token issue) and **row 13** (fail-fast on missing required
   config — here, JWT signing secret and configured users). Row 13 already holds for provider keys;
