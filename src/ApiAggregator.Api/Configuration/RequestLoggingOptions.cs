@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace ApiAggregator.Api.Configuration;
 
 /// <summary>
@@ -22,6 +24,11 @@ public sealed class RequestLoggingOptions
     /// <summary>Log outbound provider request/response bodies. <c>null</c> ⇒ default by environment.</summary>
     public bool? IncludeProviderBodies { get; init; }
 
-    /// <summary>Bodies longer than this many characters are truncated in the log. Default 4096.</summary>
-    public int MaxBodyChars { get; init; } = 4096;
+    /// <summary>
+    /// Bodies longer than this many characters are truncated in the log. Required from config
+    /// (no in-code default), validated at startup. The two <c>Include…Bodies</c> flags above are
+    /// the deliberate exception: nullable, environment-defaulted, and intentionally not validated.
+    /// </summary>
+    [Range(1, int.MaxValue)]
+    public int MaxBodyChars { get; init; }
 }

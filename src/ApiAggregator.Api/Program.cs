@@ -40,8 +40,10 @@ builder.Services.AddOptions<StatsOptions>()
 builder.Services.AddSingleton<IStatsStore, InMemoryStatsStore>();
 
 // --- Request/response logging (concerns 2 & 3) ---
-builder.Services.Configure<RequestLoggingOptions>(
-    builder.Configuration.GetSection(RequestLoggingOptions.SectionName));
+builder.Services.AddOptions<RequestLoggingOptions>()
+    .Bind(builder.Configuration.GetSection(RequestLoggingOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 builder.Services.AddSingleton(serviceProvider =>
 {
     var options = serviceProvider.GetRequiredService<IOptions<RequestLoggingOptions>>().Value;
@@ -52,8 +54,10 @@ builder.Services.AddTransient<ProviderLoggingHandler>();
 
 // --- GitHub provider (typed HttpClient) ---
 // GitHub requires a User-Agent; the token is optional and only raises the rate limit.
-builder.Services.Configure<GitHubOptions>(
-    builder.Configuration.GetSection(GitHubOptions.SectionName));
+builder.Services.AddOptions<GitHubOptions>()
+    .Bind(builder.Configuration.GetSection(GitHubOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 builder.Services.AddHttpClient<GitHubProvider>((serviceProvider, client) =>
 {
     var options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>().Value;

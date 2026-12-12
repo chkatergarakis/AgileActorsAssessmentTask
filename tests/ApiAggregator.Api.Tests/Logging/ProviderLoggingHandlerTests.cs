@@ -15,7 +15,8 @@ public sealed class ProviderLoggingHandlerTests
     {
         var logger = new CapturingLogger<ProviderLoggingHandler>();
         var policy = new BodyLoggingPolicy(
-            new RequestLoggingOptions { IncludeProviderBodies = includeBodies }, isDevelopment: false);
+            new RequestLoggingOptions { IncludeProviderBodies = includeBodies, MaxBodyChars = 4096 },
+            isDevelopment: false);
         var handler = new ProviderLoggingHandler(logger, policy) { InnerHandler = inner };
         return (handler, logger);
     }
