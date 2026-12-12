@@ -41,7 +41,7 @@ public sealed class SearchAggregator : ISearchAggregator
             result => result.Source,
             result => new SourceSummary
             {
-                Status = result.Status.ToString().ToLowerInvariant(),
+                Status = result.Status.ToWireString(),
                 Count = result.Items.Count,
                 ElapsedMs = result.ElapsedMs,
                 StaleAsOf = result.StaleAsOf,

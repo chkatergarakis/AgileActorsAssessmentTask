@@ -41,6 +41,8 @@ public sealed class LocationAggregator : ILocationAggregator
 
         return new LocationResponse
         {
+            // Echo back the caller's city; when they queried by coordinates instead, fall back to a
+            // "lat,lon" string so the response always has a human-readable location label.
             City = !string.IsNullOrWhiteSpace(request.City) ? request.City : FormatCoordinates(request.Lat, request.Lon),
             GeneratedAt = _timeProvider.GetUtcNow(),
             Weather = MapWeather(bySection.GetValueOrDefault(SourceKeys.Weather)),
@@ -52,13 +54,13 @@ public sealed class LocationAggregator : ILocationAggregator
     {
         if (result is null)
         {
-            return new WeatherSection { Status = SourceStatus.Error.ToString().ToLowerInvariant() };
+            return new WeatherSection { Status = SourceStatus.Error.ToWireString() };
         }
 
         var data = result.Payload as WeatherData;
         return new WeatherSection
         {
-            Status = result.Status.ToString().ToLowerInvariant(),
+            Status = result.Status.ToWireString(),
             TempC = data?.TempC,
             Condition = data?.Condition,
             ElapsedMs = result.ElapsedMs,
@@ -71,7 +73,7 @@ public sealed class LocationAggregator : ILocationAggregator
     {
         if (result is null)
         {
-            return new NewsSection { Status = SourceStatus.Error.ToString().ToLowerInvariant(), Headlines = [] };
+            return new NewsSection { Status = SourceStatus.Error.ToWireString(), Headlines = [] };
         }
 
         var headlines = (result.Payload is NewsHeadlines data ? data.Items : [])
@@ -86,7 +88,7 @@ public sealed class LocationAggregator : ILocationAggregator
 
         return new NewsSection
         {
-            Status = result.Status.ToString().ToLowerInvariant(),
+            Status = result.Status.ToWireString(),
             Count = headlines.Count,
             Headlines = headlines,
             ElapsedMs = result.ElapsedMs,
