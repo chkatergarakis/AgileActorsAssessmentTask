@@ -1,5 +1,5 @@
 using System.Globalization;
-using ApiAggregator.Api.Models;
+using ApiAggregator.Api.Domain;
 using ApiAggregator.Api.Providers;
 
 namespace ApiAggregator.Api.Features.Location;

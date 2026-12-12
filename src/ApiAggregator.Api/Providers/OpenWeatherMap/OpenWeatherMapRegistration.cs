@@ -1,6 +1,6 @@
 using ApiAggregator.Api.Configuration;
 using ApiAggregator.Api.Infrastructure.Caching;
-using ApiAggregator.Api.Infrastructure.Pipeline;
+using ApiAggregator.Api.Infrastructure.Resilience;
 using ApiAggregator.Api.Infrastructure.Stats;
 using Microsoft.Extensions.Options;
 

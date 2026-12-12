@@ -1,4 +1,4 @@
-using ApiAggregator.Api.Models;
+using ApiAggregator.Api.Domain;
 
 namespace ApiAggregator.Api.Features.Search;
 

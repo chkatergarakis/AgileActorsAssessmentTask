@@ -1,4 +1,4 @@
-namespace ApiAggregator.Api.Models;
+namespace ApiAggregator.Api.Domain;
 
 /// <summary>
 /// The common shape every provider normalises its results onto, so heterogeneous items

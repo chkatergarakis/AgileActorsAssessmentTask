@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using ApiAggregator.Api.Features.Location;
-using ApiAggregator.Api.Models;
+using ApiAggregator.Api.Domain;
 using ApiAggregator.Api.Providers;
 using ApiAggregator.Api.Tests.TestHelpers;
 

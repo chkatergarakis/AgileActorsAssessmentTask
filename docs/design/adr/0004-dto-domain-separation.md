@@ -1,6 +1,8 @@
 # ADR-0004: Separate public DTOs, domain models, and provider wire models
 - Status: Accepted
 - Date: 2026-12-11
+- Note (2026-12-13): the shared domain-models folder was renamed `Models/` → `Domain/`
+  (cosmetic — the three-way separation decided here is unchanged).
 
 ## Context
 
@@ -23,7 +25,7 @@ Keep the three kinds physically separate:
 
 - **Public contract DTOs** live in their **feature folder** (`Features/Search/`, etc.),
   co-located with the controller that serves them — consistent with ADR-0003.
-- **Internal domain models** live in `Models/` and are shared.
+- **Internal domain models** live in `Domain/` and are shared.
 - **Provider wire models** live **beside each provider** (`Providers/<Provider>/…`) and are
   `internal` to that provider — never referenced outside it.
 

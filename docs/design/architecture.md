@@ -60,19 +60,20 @@ AgileActorsAssessmentTask/
 │   ├── Infrastructure/               # SHARED cross-cutting seams — ADR-0005
 │   │   ├── InfrastructureRegistration.cs # AddCrossCuttingInfrastructure (clock/stats/cache/logging/resilience) — ADR-0012
 │   │   ├── Caching/                  #   ICacheService + InMemoryCacheService (swappable → Redis)
-│   │   ├── Resilience/               #   Polly policies / provider execution pipeline
+│   │   ├── Resilience/               #   Polly policies + the resilient-caching provider decorators (execution pipeline)
 │   │   ├── Stats/                    #   IStatsStore + InMemoryStatsStore (thread-safe)
 │   │   └── Logging/                  #   request/response middleware + provider DelegatingHandler + correlation id — ADR-0006
-│   ├── Models/                       # internal DOMAIN types: NormalizedItem, enums — ADR-0004
+│   ├── Domain/                       # internal DOMAIN types: NormalizedItem, enums, ProviderResult — ADR-0004
 │   ├── Configuration/                # strongly-typed Options classes + fail-fast validation
 │   └── BackgroundServices/           # anomaly monitor (bonus)
 └── tests/ApiAggregator.Api.Tests/    # xUnit; mocks external HTTP (no live provider calls)
 ```
 
 > **Where DTOs live (ADR-0004):** public request/response DTOs are co-located in their
-> `Features/<Job>/` folder; internal domain types (`NormalizedItem`, enums) are in `Models/`;
-> each provider's wire models are `internal` beside that provider under `Providers/`. There
-> is deliberately no single `Models/`-holds-everything or top-level `Contracts/` folder.
+> `Features/<Job>/` folder; internal domain types (`NormalizedItem`, enums, `ProviderResult`)
+> are in `Domain/`; each provider's wire models are `internal` beside that provider under
+> `Providers/`. There is deliberately no single `Domain/`-holds-everything or top-level
+> `Contracts/` folder — DTOs stay with the slice that owns them, maximising vertical-slice cohesion.
 
 > **`Meta/` is not a data slice.** `Features/` is organised by HTTP-facing unit, not by
 > functional-vs-non-functional requirement. Search/Location/Stats/Auth are full vertical slices
@@ -144,3 +145,45 @@ and cross-cutting pipeline on one provider before widening.
    (`WindowSnapshot`) without changing `GET /api/stats`. (row 14)
 8. **Docs**: README + Postman collection + configuration-guide; final traceability pass. (row 7)
 ```
+
+## 6. Deferred: splitting into multiple projects (not planned)
+
+This solution is deliberately a **single project** (ADR-0002). The brief does not require a
+particular project count; a single assembly keeps a small, stable service easy to read and run,
+and the cohesive vertical slices (§2) are the right shape for it. Splitting into a layered
+multi-project solution (Clean-Architecture style) is a **YAGNI** call we have consciously
+deferred — it pays off only once the codebase/team grows enough that convention-only layer
+boundaries start to erode, which we don't expect here. This section records the path so the
+analysis isn't lost if that ever changes.
+
+**Why it's a mechanical lift, not a rewrite:** the dependency *direction* is already correct —
+implementations depend on abstractions depend on domain, and nothing below `Features/` ever
+references `Features/` (only `Program.cs` / `Startup/` do, as the composition root). Getting that
+direction right is the expensive part, and it's done. Note the one tension to respect: the future
+projects are **horizontal layers**, while `Features/` folders are **vertical slices** — a split
+tears each slice apart (controller → Api, aggregator + its DTOs → Application), so it trades the
+slice cohesion we value today for enforced boundaries. Don't do it pre-emptively.
+
+Target project graph (dependencies point inward):
+
+```
+Api            → Application, Infrastructure, Domain   (controllers, Program, Startup, config validation)
+Infrastructure → Application, Domain                   (provider impls, cache, stats, resilience, logging, registration glue)
+Application    → Domain                                (aggregators + their request/response DTOs + the provider/aggregator abstractions)
+Domain         → (nothing)                             (NormalizedItem, enums, ProviderResult, provider query types)
+```
+
+The three moves the split requires:
+1. **Separate the co-located interface/impl pairs** — `ISourceProvider`/`ILocationProvider` (today in
+   `Providers/`), `ICacheService`, `IStatsStore` move to the inner Application project; the concrete
+   classes stay in Infrastructure.
+2. **Move request/response DTOs into Application with their aggregator.** Today they sit in the
+   `Features/<Job>/` slice next to the controller; leaving them there while aggregators move inward
+   would create an **Api ↔ Application cycle**. This is the one genuine cycle trap — a `Contracts`
+   home in Application (or a shared Contracts project) resolves it.
+3. **Consolidate the domain/provider-contract types.** `Domain/` (`NormalizedItem`, enums,
+   `ProviderResult`) plus the provider query types currently under `Providers/`
+   (`ProviderSearchQuery`, `ProviderLocationQuery`) land together in the Domain project.
+
+Per-provider `*Registration.cs` glue references `Infrastructure.*`; it belongs in the Infrastructure
+project alongside what it wires — not a problem, just don't put registration in Domain/Application.

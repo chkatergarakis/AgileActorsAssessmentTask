@@ -1,4 +1,4 @@
-namespace ApiAggregator.Api.Models;
+namespace ApiAggregator.Api.Domain;
 
 /// <summary>
 /// Internal result of one provider call: the normalised items plus the per-source metadata

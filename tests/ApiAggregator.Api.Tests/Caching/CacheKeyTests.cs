@@ -1,5 +1,5 @@
 using ApiAggregator.Api.Infrastructure.Caching;
-using ApiAggregator.Api.Models;
+using ApiAggregator.Api.Domain;
 using ApiAggregator.Api.Providers;
 
 namespace ApiAggregator.Api.Tests.Caching;

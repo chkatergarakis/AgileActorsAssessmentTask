@@ -1,6 +1,6 @@
 using System.Net;
 using ApiAggregator.Api.Configuration;
-using ApiAggregator.Api.Models;
+using ApiAggregator.Api.Domain;
 using ApiAggregator.Api.Providers;
 using ApiAggregator.Api.Providers.OpenWeatherMap;
 using ApiAggregator.Api.Tests.TestHelpers;

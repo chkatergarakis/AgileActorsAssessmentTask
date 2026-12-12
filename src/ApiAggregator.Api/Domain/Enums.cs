@@ -1,4 +1,4 @@
-namespace ApiAggregator.Api.Models;
+namespace ApiAggregator.Api.Domain;
 
 /// <summary>Outcome of a single provider call, surfaced per source in the response.</summary>
 public enum SourceStatus

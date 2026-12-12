@@ -12,7 +12,7 @@
   stats) on a second, differently-shaped endpoint.
 - Governing ADR: **ADR-0009** (location endpoint seam — sibling `ILocationProvider`, mirrored
   pipeline decorator). Also relies on **0003** (provider/feature folders), **0004** (wire models
-  internal to the provider; DTOs in the feature folder; domain in `Models/`), **0005** (interface
+  internal to the provider; DTOs in the feature folder; domain in `Domain/`), **0005** (interface
   seams — `ILocationProvider` and `ILocationAggregator`), **0007** (the decorator pipeline this
   slice mirrors).
 
@@ -43,7 +43,7 @@ returns — same resilience contract as search.
 - `LocationSectionResult` — `Section`, `SourceStatus Status`, `long ElapsedMs`, `string? Error`,
   `DateTimeOffset? StaleAsOf`, `object? Payload` (one of the section records below). Factory helpers
   `Ok(section, payload, elapsedMs)` / `Failed(section, elapsedMs, error)` mirror `ProviderResult`.
-- Section payload records (domain, `Models/`): `WeatherData { double TempC; string Condition }` and
+- Section payload records (domain, `Domain/`): `WeatherData { double TempC; string Condition }` and
   `NewsHeadlines { IReadOnlyList<Headline> Items }` with `Headline { string Title; string? Url;
   DateTimeOffset? PublishedAt; string? Source }`.
 - `ResilientCachingLocationProvider` — decorator mirroring `ResilientCachingProvider` (cache → stats

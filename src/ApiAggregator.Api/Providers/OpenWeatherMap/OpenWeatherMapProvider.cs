@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ApiAggregator.Api.Configuration;
-using ApiAggregator.Api.Models;
+using ApiAggregator.Api.Domain;
 using Microsoft.Extensions.Options;
 
 namespace ApiAggregator.Api.Providers.OpenWeatherMap;

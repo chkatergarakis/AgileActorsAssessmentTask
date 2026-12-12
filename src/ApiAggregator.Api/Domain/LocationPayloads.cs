@@ -1,4 +1,4 @@
-namespace ApiAggregator.Api.Models;
+namespace ApiAggregator.Api.Domain;
 
 // Typed section payloads carried by LocationSectionResult.Payload (ADR-0009). Unlike search's
 // single NormalizedItem, the location dashboard's sections are deliberately different shapes, so

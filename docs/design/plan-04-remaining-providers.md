@@ -10,7 +10,7 @@
   finally makes **rows 2 & 9** (≥3 external APIs fetched in parallel) real with live providers
   rather than fakes.
 - Relevant ADRs: **0003** (feature/shared folders — providers live under `Providers/<Name>/`),
-  **0004** (each provider owns its `internal` wire models; domain types stay in `Models/`),
+  **0004** (each provider owns its `internal` wire models; domain types stay in `Domain/`),
   **0005** (interface seams), **0007** (every provider is wrapped in the same
   `ResilientCachingProvider` pipeline — cache → stats → fallback — just by registering it wrapped).
   A **new ADR-0008** is proposed in this slice for the Spotify client-credentials token flow.

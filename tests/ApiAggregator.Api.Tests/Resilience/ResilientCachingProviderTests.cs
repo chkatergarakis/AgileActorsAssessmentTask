@@ -1,14 +1,14 @@
 using ApiAggregator.Api.Configuration;
 using ApiAggregator.Api.Infrastructure.Caching;
-using ApiAggregator.Api.Infrastructure.Pipeline;
+using ApiAggregator.Api.Infrastructure.Resilience;
 using ApiAggregator.Api.Infrastructure.Stats;
-using ApiAggregator.Api.Models;
+using ApiAggregator.Api.Domain;
 using ApiAggregator.Api.Providers;
 using ApiAggregator.Api.Tests.TestHelpers;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
-namespace ApiAggregator.Api.Tests.Pipeline;
+namespace ApiAggregator.Api.Tests.Resilience;
 
 public sealed class ResilientCachingProviderTests
 {

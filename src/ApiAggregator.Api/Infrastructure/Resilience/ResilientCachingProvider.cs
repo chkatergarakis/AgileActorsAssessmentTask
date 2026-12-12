@@ -1,9 +1,9 @@
 using ApiAggregator.Api.Infrastructure.Caching;
 using ApiAggregator.Api.Infrastructure.Stats;
-using ApiAggregator.Api.Models;
+using ApiAggregator.Api.Domain;
 using ApiAggregator.Api.Providers;
 
-namespace ApiAggregator.Api.Infrastructure.Pipeline;
+namespace ApiAggregator.Api.Infrastructure.Resilience;
 
 /// <summary>
 /// The shared provider execution pipeline (ADR-0007), applied to every <see cref="ISourceProvider"/>

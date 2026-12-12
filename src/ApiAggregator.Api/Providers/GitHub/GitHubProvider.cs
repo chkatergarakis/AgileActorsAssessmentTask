@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
-using ApiAggregator.Api.Models;
+using ApiAggregator.Api.Domain;
 
 namespace ApiAggregator.Api.Providers.GitHub;
 
