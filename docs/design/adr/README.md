@@ -46,3 +46,4 @@ old, and mark the old one `Superseded by ADR-XXXX`.
 | [0004](0004-dto-domain-separation.md) | Separate public DTOs, domain models, and provider wire models | Accepted |
 | [0005](0005-interface-seams.md) | Interface at infrastructure seams; concrete in the core | Accepted |
 | [0006](0006-logging-strategy.md) | Logging strategy — Serilog, three concerns, configurable body capture | Accepted |
+| [0007](0007-provider-execution-pipeline.md) | Provider execution pipeline — decorator over `ISourceProvider`; two-layer resilience | Accepted |
