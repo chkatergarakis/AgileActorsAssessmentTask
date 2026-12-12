@@ -112,9 +112,12 @@ and cross-cutting pipeline on one provider before widening.
    each with tests (ADR-0006, `plan-02-logging.md`). (rows 15–17)
 3. **Cross-cutting on skeleton**: thread-safe stats store + `/api/stats`; caching; Polly
    resilience/fallback — each with tests. (rows 5, 8, 10, 11)
-4. **Remaining providers** one at a time: NewsAPI, Spotify, OpenWeatherMap (each = one
-   `ISourceProvider` + normalisation test). Demonstrates row 1.
-5. **Second endpoint**: `GET /api/aggregate/location` (weather + news composite). (row 3)
+4. **Remaining search providers** one at a time: NewsAPI, Spotify (each = one
+   `ISourceProvider` + normalisation test). Demonstrates row 1. (OpenWeatherMap is
+   location-only — it has no `/search` behaviour — so it lands in slice 5 with the
+   `location` seam, not here; see `plan-04-remaining-providers.md` "Scope decision".)
+5. **Second endpoint**: `GET /api/aggregate/location` (weather + news composite), adding
+   the **OpenWeatherMap** provider and the location-capable provider seam. (row 3)
 6. **JWT**: `/api/auth/token` + `[Authorize]` + fail-fast config validation + tests. (rows 12, 13)
 7. **Bonus**: anomaly background service. (row 14)
 8. **Docs**: README + Postman collection + configuration-guide; final traceability pass. (row 7)
