@@ -395,6 +395,7 @@ AgileActorsAssessmentTask/
 |----------|----------------|
 | [`docs/design/configuration-guide.md`](docs/design/configuration-guide.md) | Every setting: where to get it, how to set it, priority order, fail-fast rules |
 | [`docs/design/architecture.md`](docs/design/architecture.md) | Folder structure, provider table, requirement→implementation→test traceability |
+| [`docs/design/test-catalogue.md`](docs/design/test-catalogue.md) | Plain-English description of every one of the 139 tests, grouped by area |
 | [`docs/design/adr/`](docs/design/adr/) | Architecture Decision Records — the durable *why* behind each decision |
 | [`docs/design/BUSINESS_REQUIREMENTS.md`](docs/design/BUSINESS_REQUIREMENTS.md) | Product/behaviour spec (API contract) |
 | [`docs/reference/API_Aggregator_Assignment_II.md`](docs/reference/API_Aggregator_Assignment_II.md) | The evaluator's brief — overall source of truth (immutable) |
