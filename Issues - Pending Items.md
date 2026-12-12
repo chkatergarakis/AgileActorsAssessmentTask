@@ -4,6 +4,11 @@ Pending items on top (most critical first); completed items below.
 
 ## Pending
 
+- **Plan 04 scoped to NewsAPI + Spotify; OpenWeatherMap moved to Plan 05.** The `architecture.md`
+  §5 build order originally listed OpenWeatherMap in slice 4, but `ISourceProvider` is search-only
+  and OWM is location-only (no `/search` behaviour), so OWM lands with the `location` endpoint/seam
+  in Plan 05. §5 line 4/5 updated to match; recorded here so the discrepancy with the original
+  build-order wording is traceable. See `docs/design/plan-04-remaining-providers.md` "Scope decision".
 - **Plan 03 — live end-to-end verification pending (network-dependent).** Cache-hit-on-second-call,
   `/api/stats` population, and stale-if-error fallback are proven by unit tests but not yet
   observed against live GitHub.

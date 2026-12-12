@@ -1,7 +1,7 @@
 using System.Net.Http.Json;
 using ApiAggregator.Api.Features.Stats;
 using ApiAggregator.Api.Infrastructure.Stats;
-using Microsoft.AspNetCore.Mvc.Testing;
+using ApiAggregator.Api.Tests.TestHelpers;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ApiAggregator.Api.Tests.Stats;
@@ -10,11 +10,11 @@ namespace ApiAggregator.Api.Tests.Stats;
 /// End-to-end shape of <c>GET /api/stats</c>: boots the real app (DI wiring, options validation,
 /// routing, JSON serialisation), seeds the singleton store, then asserts the response body.
 /// </summary>
-public sealed class StatsEndpointTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class StatsEndpointTests : IClassFixture<TestWebApplicationFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly TestWebApplicationFactory _factory;
 
-    public StatsEndpointTests(WebApplicationFactory<Program> factory) => _factory = factory;
+    public StatsEndpointTests(TestWebApplicationFactory factory) => _factory = factory;
 
     [Fact]
     public async Task Get_stats_returns_recorded_per_source_shape()

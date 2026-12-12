@@ -10,6 +10,7 @@ using ApiAggregator.Api.Infrastructure.Resilience;
 using ApiAggregator.Api.Infrastructure.Stats;
 using ApiAggregator.Api.Providers;
 using ApiAggregator.Api.Providers.GitHub;
+using ApiAggregator.Api.Providers.NewsApi;
 using Microsoft.Extensions.Options;
 using Serilog;
 
@@ -94,10 +95,37 @@ gitHubClient.AddResilienceHandler("provider-http", (pipeline, context) =>
         pipeline, context.ServiceProvider.GetRequiredService<IOptions<ResilienceOptions>>().Value));
 gitHubClient.AddHttpMessageHandler<ProviderLoggingHandler>();
 
+// --- NewsAPI provider (typed HttpClient) ---
+// The API key is sent as the X-Api-Key header (never the query string) so it stays out of the
+// full-URL lines emitted by the provider logging handler. The key is required — a missing key
+// fails startup (NewsAPI is unusable without it), unlike GitHub's optional token.
+builder.Services.AddOptions<NewsApiOptions>()
+    .Bind(builder.Configuration.GetSection(NewsApiOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+var newsApiClient = builder.Services.AddHttpClient<NewsApiProvider>((serviceProvider, client) =>
+{
+    var options = serviceProvider.GetRequiredService<IOptions<NewsApiOptions>>().Value;
+    var baseUrl = options.BaseUrl.EndsWith('/') ? options.BaseUrl : options.BaseUrl + "/";
+    client.BaseAddress = new Uri(baseUrl);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("ApiAggregator/1.0");
+    client.DefaultRequestHeaders.Add("X-Api-Key", options.ApiKey);
+});
+// Same handler order as GitHub: resilience OUTSIDE the logging handler so each retry is logged.
+newsApiClient.AddResilienceHandler("provider-http", (pipeline, context) =>
+    ProviderResiliencePipeline.Configure(
+        pipeline, context.ServiceProvider.GetRequiredService<IOptions<ResilienceOptions>>().Value));
+newsApiClient.AddHttpMessageHandler<ProviderLoggingHandler>();
+
 // Wrap every provider in the shared execution pipeline (cache → stats → fallback, ADR-0007).
 // SearchAggregator depends on IEnumerable<ISourceProvider>, so this needs no controller/aggregator change.
 builder.Services.AddTransient<ISourceProvider>(sp => new ResilientCachingProvider(
     sp.GetRequiredService<GitHubProvider>(),
+    sp.GetRequiredService<ICacheService>(),
+    sp.GetRequiredService<IStatsStore>(),
+    sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddTransient<ISourceProvider>(sp => new ResilientCachingProvider(
+    sp.GetRequiredService<NewsApiProvider>(),
     sp.GetRequiredService<ICacheService>(),
     sp.GetRequiredService<IStatsStore>(),
     sp.GetRequiredService<TimeProvider>()));
