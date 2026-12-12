@@ -49,3 +49,4 @@ old, and mark the old one `Superseded by ADR-XXXX`.
 | [0007](0007-provider-execution-pipeline.md) | Provider execution pipeline — decorator over `ISourceProvider`; two-layer resilience | Accepted |
 | [0008](0008-spotify-token-caching.md) | Spotify access-token caching — provider-local singleton, not the shared cache | Accepted |
 | [0009](0009-location-endpoint-seam.md) | Location endpoint — sibling `ILocationProvider` seam, mirrored pipeline decorator | Accepted |
+| [0010](0010-jwt-authentication.md) | JWT bearer authentication — stateless HS256, config-defined users, fail-fast | Accepted |
