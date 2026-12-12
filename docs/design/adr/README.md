@@ -48,3 +48,4 @@ old, and mark the old one `Superseded by ADR-XXXX`.
 | [0006](0006-logging-strategy.md) | Logging strategy — Serilog, three concerns, configurable body capture | Accepted |
 | [0007](0007-provider-execution-pipeline.md) | Provider execution pipeline — decorator over `ISourceProvider`; two-layer resilience | Accepted |
 | [0008](0008-spotify-token-caching.md) | Spotify access-token caching — provider-local singleton, not the shared cache | Accepted |
+| [0009](0009-location-endpoint-seam.md) | Location endpoint — sibling `ILocationProvider` seam, mirrored pipeline decorator | Accepted |
