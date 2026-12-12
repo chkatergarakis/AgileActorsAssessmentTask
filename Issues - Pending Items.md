@@ -4,6 +4,15 @@ Pending items on top (most critical first); completed items below.
 
 ## Pending
 
+- **Two parallelism tests are wall-clock-timing-sensitive (potential flakiness).**
+  `SearchAggregatorTests.Fans_out_providers_in_parallel_so_total_time_tracks_the_slowest` and the
+  `LocationAggregatorTests` equivalent assert total elapsed `< 350ms` for two 200ms-delay providers to
+  distinguish parallel from sequential fan-out. Under heavy machine load (observed once immediately
+  after a full `dotnet build`) they can exceed the ceiling and fail, then pass on a clean re-run. They
+  prove real behaviour but are timing-coupled. Consider making them robust (e.g. assert via a gate/
+  barrier that both providers were in-flight concurrently, rather than a wall-clock ceiling) so they
+  can't jitter in CI. Not caused by the Program.cs refactor (the aggregators are unchanged and these
+  tests bypass DI).
 - **Plan 05 — live end-to-end verification pending (network-dependent).** OpenWeatherMap
   normalisation, the location composite (weather + news), parallel fan-out and the location cache/
   stats/fallback pipeline are proven by unit tests but not yet observed against the live providers

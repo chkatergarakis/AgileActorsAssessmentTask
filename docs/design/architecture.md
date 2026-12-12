@@ -12,8 +12,10 @@
 A single ASP.NET Core Web API project (ADR-0002), organised into **per-feature vertical
 slices** plus **shared** provider and infrastructure folders (ADR-0003). One project keeps
 the assessment easy to read and run while folder boundaries still show clean separation.
-Adding a provider = add one `ISourceProvider` implementation + register it in DI; **no
-controller or aggregator change** (the "easy to add an API" requirement).
+Adding a provider = add one `ISourceProvider` implementation + its own `Add<Provider>Provider`
+registration extension (one file beside the provider) + one line in `ProviderRegistration`; **no
+controller, aggregator, or `Program.cs` change** (the "easy to add an API" requirement; ADR-0012).
+`Program.cs` is a thin composition root that chains one registration extension per concern.
 
 > **Design rationale lives in `adr/`** — this doc is the *map*; the Architecture Decision
 > Records explain *why*. Per-slice build plans are `plan-NN-*.md`. See ADR-0001.
@@ -41,17 +43,22 @@ AgileActorsAssessmentTask/
 ├── docs/design/adr/                  # Architecture Decision Records — the "why" (ADR-0001)
 ├── docs/design/plan-NN-*.md          # per-slice build plans — the "what next"
 ├── src/ApiAggregator.Api/
-│   ├── Program.cs                    # DI wiring, middleware, auth, Swagger
+│   ├── Program.cs                    # composition root — ~25-line table of contents (ADR-0012)
 │   ├── appsettings.json              # non-secret config + stats thresholds + cache TTL
+│   ├── Startup/                      # host composition helpers (not a slice) — ADR-0012
+│   │   └── HostingExtensions.cs      #   UseApiAggregatorSerilog, AddApiAggregatorCore, UseApiAggregatorPipeline
 │   ├── Features/                     # one folder per "job" (vertical slice) — ADR-0003
-│   │   ├── Search/                   #   controller + Search request/response DTOs + SearchAggregator + mapping
-│   │   ├── Location/                 #   controller + Location request/response DTOs + LocationAggregator
+│   │   ├── Search/                   #   controller + DTOs + SearchAggregator + SearchRegistration (AddSearchFeature)
+│   │   ├── Location/                 #   controller + DTOs + LocationAggregator + LocationRegistration
 │   │   ├── Stats/                    #   controller + StatsResponse DTO (reads the shared stats store)
-│   │   ├── Auth/                     #   controller + token request/response DTOs + TokenService
+│   │   ├── Auth/                     #   controller + token DTOs + TokenService + AuthRegistration (AddJwtAuth)
 │   │   └── Meta/                     #   operational/landing endpoints: GET / (HomePage) + GET /health (not a data slice)
 │   ├── Providers/                    # SHARED: ISourceProvider + GitHub/NewsApi/Spotify/OpenWeatherMap
-│   │   └── <Provider>/               #   each provider owns its internal wire/deserialization DTOs — ADR-0004
+│   │   ├── ProviderRegistration.cs   #   AddSearchProviders / AddLocationProviders (grouping) — ADR-0012
+│   │   ├── ProviderHttpClientExtensions.cs # shared AddProviderResilienceAndLogging (handler order, once)
+│   │   └── <Provider>/               #   wire DTOs (ADR-0004) + <Provider>Registration (Add<Provider>Provider)
 │   ├── Infrastructure/               # SHARED cross-cutting seams — ADR-0005
+│   │   ├── InfrastructureRegistration.cs # AddCrossCuttingInfrastructure (clock/stats/cache/logging/resilience) — ADR-0012
 │   │   ├── Caching/                  #   ICacheService + InMemoryCacheService (swappable → Redis)
 │   │   ├── Resilience/               #   Polly policies / provider execution pipeline
 │   │   ├── Stats/                    #   IStatsStore + InMemoryStatsStore (thread-safe)
@@ -70,8 +77,9 @@ AgileActorsAssessmentTask/
 > **`Meta/` is not a data slice.** `Features/` is organised by HTTP-facing unit, not by
 > functional-vs-non-functional requirement. Search/Location/Stats/Auth are full vertical slices
 > (controller + DTOs + handler). `Meta/` holds the two anonymous *operational* endpoints — the
-> landing page `GET /` (rendered by `HomePage`) and the `GET /health` liveness probe (mapped via
-> minimal API in `Program.cs`) — which carry no request/response contract. It lives under
+> landing page `GET /` (rendered by `HomePage`) and the `GET /health` liveness probe (both mapped via
+> minimal API in `Startup/HostingExtensions.UseApiAggregatorPipeline`) — which carry no request/response
+> contract. It lives under
 > `Features/` so every HTTP surface is discoverable in one place, but it is deliberately set apart
 > from the data slices. (The landing page previously sat in `Features/Home/`.)
 
