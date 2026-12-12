@@ -111,7 +111,7 @@ blocks local development.
 - The service exchanges these for a short-lived bearer at `{AccountsUrl}/api/token` and caches it
   until just before it expires (ADR-0008); you only ever configure the id/secret.
 
-#### OpenWeatherMap — `OpenWeatherMap` section *(Planned — Plan 05, location endpoint)*
+#### OpenWeatherMap — `OpenWeatherMap` section
 
 | Key                       | Purpose                                      | Required |
 |---------------------------|----------------------------------------------|----------|
