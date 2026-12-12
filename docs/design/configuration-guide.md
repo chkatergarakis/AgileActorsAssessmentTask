@@ -89,9 +89,21 @@ blocks local development.
 | `Spotify:ClientId`       | OAuth client id (client-credentials flow)           | **Yes**  | *(none — must be supplied)*    |
 | `Spotify:ClientSecret`   | OAuth client secret                                 | **Yes**  | *(none — must be supplied)*    |
 
-- **How to get client id/secret:** <https://developer.spotify.com/dashboard> → log in → *Create
-  app* → copy the **Client ID** and **Client Secret**. No redirect URI is needed (this service
-  uses the server-to-server **client-credentials** flow).
+- **How to get client id/secret:**
+  1. Go to <https://developer.spotify.com/dashboard> and **log in** (any free or premium Spotify
+     account works). Accept the Developer Terms on first use.
+  2. Click **Create app** and fill in the form:
+     - *App name* / *App description* — anything (e.g. "API Aggregator Assessment").
+     - *Redirect URI* — **the form requires one even though this service never uses it.** We use
+       the server-to-server **client-credentials** flow, which does not redirect, so enter a
+       harmless placeholder such as `http://localhost:5000/callback` and move on.
+     - *Which API/SDKs* — tick **Web API**.
+  3. Save, then open the app's **Settings** → copy the **Client ID** and click *View client secret*
+     to reveal the **Client Secret**.
+
+  The client-credentials flow reaches only **public catalog** data (track search), which is all
+  this service needs. If the secret is leaked or rotated, regenerate it in the dashboard and re-run
+  the `user-secrets set` command below with the new value.
 - **Set them locally:**
   ```powershell
   dotnet user-secrets set "Spotify:ClientId" "<id>" --project src/ApiAggregator.Api
