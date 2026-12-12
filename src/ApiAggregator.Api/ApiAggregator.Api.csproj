@@ -12,6 +12,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Landing-page template read at startup by HomePage.Render; copied next to the assembly so
+         it resolves via ContentRootPath both under `dotnet run` and when published. -->
+    <Content Include="Features\Home\HomePage.html" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />
     <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />

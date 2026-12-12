@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>API Aggregator</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+           max-width: 48rem; margin: 3rem auto; padding: 0 1.25rem; line-height: 1.55;
+           color: #1b1f24; }
+    h1 { margin-bottom: 0.25rem; }
+    .muted { color: #6a737d; }
+    code { background: #f3f4f6; padding: 0.1rem 0.35rem; border-radius: 4px; }
+    ul { padding-left: 1.2rem; }
+    li { margin: 0.3rem 0; }
+    a { color: #0969da; }
+  </style>
+</head>
+<body>
+  <h1>API Aggregator</h1>
+  <p class="muted">Aggregation service &middot; v{{version}}</p>
+  <p>Fans out to several third-party APIs in parallel, normalises their responses, and
+     exposes combined, filterable results.</p>
+
+  <h2>Documentation &amp; diagnostics</h2>
+  <ul>
+    {{openApiRow}}
+    <li><a href="/health">Health probe</a></li>
+  </ul>
+
+  <h2>Endpoints</h2>
+  <ul>
+    <li><code>GET /api/aggregate/search</code> &mdash; unified keyword search</li>
+    <li><code>GET /api/aggregate/location</code> &mdash; composite location dashboard</li>
+    <li><code>GET /api/stats</code> &mdash; per-source request stats</li>
+    <li><code>POST /api/auth/token</code> &mdash; issue a JWT bearer token</li>
+  </ul>
+  <p class="muted">The <code>/api/*</code> endpoints require a bearer token;
+     <code>POST /api/auth/token</code> issues one.</p>
+</body>
+</html>

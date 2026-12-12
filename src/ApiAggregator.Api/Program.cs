@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ApiAggregator.Api.Configuration;
+using ApiAggregator.Api.Features.Home;
 using ApiAggregator.Api.Features.Location;
 using ApiAggregator.Api.Features.Search;
 using ApiAggregator.Api.Infrastructure.Caching;
@@ -34,6 +35,9 @@ builder.Services
             new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 
 builder.Services.AddOpenApi();
+
+// --- Health checks (liveness probe at GET /health; see below) ---
+builder.Services.AddHealthChecks();
 
 // --- Shared services ---
 builder.Services.AddSingleton(TimeProvider.System);
@@ -246,6 +250,18 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// Public landing page + liveness probe. Both are deliberately anonymous: when the JWT slice adds
+// [Authorize] to the /api/* endpoints, these must stay outside it so a browser/monitor can reach
+// them without a token. The welcome page only advertises the OpenAPI link when it is actually
+// mapped (dev-only), so it never points at a 404.
+var appVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+// Rendered once: the template and both substitutions are fixed for the lifetime of the process.
+var homeHtml = HomePage.Render(app.Environment.ContentRootPath, appVersion, app.Environment.IsDevelopment());
+app.MapGet("/", () => Results.Content(homeHtml, "text/html"))
+    .ExcludeFromDescription();
+app.MapHealthChecks("/health");
+
 app.MapControllers();
 
 app.Run();
