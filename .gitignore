@@ -10,6 +10,9 @@ docs/design/project-functions.md
 # Ad-hoc probe/test scripts (not part of the delivered solution).
 test_scripts/
 
+# ---- Serilog rolling file logs (runtime output, never committed) ----
+logs/
+
 # ---- .NET build artifacts ----
 bin/
 obj/

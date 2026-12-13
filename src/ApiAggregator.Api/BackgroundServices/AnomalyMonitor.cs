@@ -36,6 +36,8 @@ public sealed partial class AnomalyMonitor : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        LogStarted(_options.WindowMinutes, _options.ThresholdPercent, _options.IntervalSeconds, _options.MinimumRequests);
+
         using var timer = new PeriodicTimer(_options.Interval, _timeProvider);
         try
         {
@@ -60,6 +62,7 @@ public sealed partial class AnomalyMonitor : BackgroundService
     {
         var snapshot = _stats.WindowSnapshot(_options.Window);
         var factor = 1.0 + (_options.ThresholdPercent / 100.0);
+        var flagged = 0;
 
         foreach (var source in snapshot.Sources)
         {
@@ -70,6 +73,7 @@ public sealed partial class AnomalyMonitor : BackgroundService
                 continue;
             }
 
+            flagged++;
             var ratioPercent = (source.RecentAverageMs / source.OverallAverageMs - 1.0) * 100.0;
             LogAnomaly(
                 source.Source,
@@ -78,6 +82,9 @@ public sealed partial class AnomalyMonitor : BackgroundService
                 Math.Round(ratioPercent, 1),
                 _options.WindowMinutes);
         }
+
+        // Debug-level heartbeat: proves the timer is ticking without adding noise at Information.
+        LogCheckCompleted(snapshot.Sources.Count, flagged);
     }
 
     [LoggerMessage(
@@ -87,4 +94,17 @@ public sealed partial class AnomalyMonitor : BackgroundService
                   "{RatioPercent}% over overall avg {OverallAverageMs:F1}ms (window {WindowMinutes}m)")]
     private partial void LogAnomaly(
         string source, double recentAverageMs, double overallAverageMs, double ratioPercent, int windowMinutes);
+
+    [LoggerMessage(
+        EventId = 2,
+        Level = LogLevel.Information,
+        Message = "Anomaly monitor started: window {WindowMinutes}m, threshold {ThresholdPercent}%, " +
+                  "interval {IntervalSeconds}s, minimum {MinimumRequests} requests")]
+    private partial void LogStarted(int windowMinutes, int thresholdPercent, int intervalSeconds, int minimumRequests);
+
+    [LoggerMessage(
+        EventId = 3,
+        Level = LogLevel.Debug,
+        Message = "Anomaly check: {SourceCount} source(s) evaluated, {FlaggedCount} flagged")]
+    private partial void LogCheckCompleted(int sourceCount, int flaggedCount);
 }

@@ -21,8 +21,19 @@ request/response bodies* — valuable for debugging, dangerous in production (si
 
 ## Decision
 
-**Library: Serilog** (`Serilog.AspNetCore`, `UseSerilog` host integration), Console sink by
-default with an optional structured JSON file sink. Rationale vs NLog under *Alternatives*.
+**Library: Serilog** (`Serilog.AspNetCore`, `UseSerilog` host integration), writing to **both a
+Console sink and a rolling-daily File sink** by default (every event goes to both). Rationale vs
+NLog under *Alternatives*.
+
+> **Implementation note (as built).** The File sink (`Serilog.Sinks.File`, bundled with
+> `Serilog.AspNetCore` — no extra package) is configured in `appsettings.json` alongside the
+> Console sink: `logs/log-.txt`, `rollingInterval: Day`, `retainedFileCountLimit: 31`,
+> `shared: true`, with the same human-readable `outputTemplate` as the console (plus a full
+> date + offset timestamp) so the file mirrors console output line-for-line. The `logs/`
+> directory is git-ignored (runtime output, never committed). A structured JSON file (e.g.
+> `CompactJsonFormatter`) remains a one-line swap of the File sink's `formatter`/`outputTemplate`
+> if machine-readable logs are later wanted; readable text was chosen as the default because a
+> reviewer eyeballing the log benefits more from it than from JSON.
 
 **Three concerns, three mechanisms:**
 
@@ -95,8 +106,9 @@ toggle keeps the debugging value by default in dev while staying safe (and overr
 
 ## Consequences
 
-- One Serilog dependency set is added; Console works with zero config, a structured JSON file
-  sink is one `WriteTo` away.
+- One Serilog dependency set is added; every event is written to both the Console and a
+  rolling-daily text File sink (`logs/log-YYYYMMDD.txt`, 31-day retention), with a structured
+  JSON formatter one config swap away.
 - Every log line in a request carries the same correlation id → end-to-end tracing across
   concerns 1–3.
 - No header is ever logged → the JWT bearer, GitHub token, and Spotify secret cannot leak via

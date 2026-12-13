@@ -24,6 +24,11 @@ public sealed class AnomalyMonitorTests
             OverallAverageMs = overallAverageMs,
         };
 
+    // The anomaly warnings are the unit under test; Evaluate() also emits a Debug heartbeat on every
+    // call (so operators can see the timer ticking), which these assertions deliberately exclude.
+    private static IReadOnlyList<LogEntry> Anomalies(CapturingLogger<AnomalyMonitor> logger) =>
+        logger.Entries.Where(entry => entry.Level == LogLevel.Warning).ToList();
+
     private static (AnomalyMonitor Monitor, CapturingLogger<AnomalyMonitor> Logger) CreateMonitor(
         int thresholdPercent = 50,
         int minimumRequests = 5,
@@ -55,7 +60,7 @@ public sealed class AnomalyMonitorTests
 
         monitor.Evaluate();
 
-        var entry = Assert.Single(logger.Entries);
+        var entry = Assert.Single(Anomalies(logger));
         Assert.Equal(LogLevel.Warning, entry.Level);
         Assert.Equal("news", entry.Properties["Source"]);
         Assert.Equal(200d, Assert.IsType<double>(entry.Properties["RatioPercent"]));
@@ -71,7 +76,7 @@ public sealed class AnomalyMonitorTests
 
         monitor.Evaluate();
 
-        Assert.Empty(logger.Entries);
+        Assert.Empty(Anomalies(logger));
     }
 
     [Fact]
@@ -84,7 +89,7 @@ public sealed class AnomalyMonitorTests
 
         monitor.Evaluate();
 
-        Assert.Empty(logger.Entries);
+        Assert.Empty(Anomalies(logger));
     }
 
     [Fact]
@@ -96,7 +101,7 @@ public sealed class AnomalyMonitorTests
 
         monitor.Evaluate();
 
-        Assert.Empty(logger.Entries);
+        Assert.Empty(Anomalies(logger));
     }
 
     [Fact]
@@ -111,8 +116,25 @@ public sealed class AnomalyMonitorTests
 
         monitor.Evaluate();
 
-        var entry = Assert.Single(logger.Entries);
+        var entry = Assert.Single(Anomalies(logger));
         Assert.Equal("news", entry.Properties["Source"]);
+    }
+
+    [Fact]
+    public void Logs_a_debug_heartbeat_with_evaluated_and_flagged_counts_on_every_evaluation()
+    {
+        var (monitor, logger) = CreateMonitor(
+            sources:
+            [
+                Source("news", recentAverageMs: 300, overallAverageMs: 100, recentRequests: 10), // anomaly
+                Source("code", recentAverageMs: 110, overallAverageMs: 100, recentRequests: 10), // healthy
+            ]);
+
+        monitor.Evaluate();
+
+        var heartbeat = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Debug);
+        Assert.Equal(2, Assert.IsType<int>(heartbeat.Properties["SourceCount"]));
+        Assert.Equal(1, Assert.IsType<int>(heartbeat.Properties["FlaggedCount"]));
     }
 
     /// <summary>Returns a fixed window snapshot; the cumulative <see cref="IStatsStore"/> surface is unused here.</summary>

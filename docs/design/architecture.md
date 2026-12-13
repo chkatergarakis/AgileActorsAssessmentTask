@@ -33,6 +33,35 @@ call via a shared execution pipeline, so no provider re-implements them. A per-r
 inbound, application, and outbound-provider — so one request's whole fan-out is traceable
 (ADR-0006).
 
+### 1a. Background flow — anomaly monitor (ADR-0011)
+
+Independent of any request. The execution pipeline (above) feeds the singleton stats store on
+every real provider call; the `AnomalyMonitor` hosted service reads it on a timer and logs when a
+provider's recent-window latency runs hot. Write side and read side meet only at the lock-free
+`InMemoryStatsStore`, so the parallel fan-out and the monitor never contend.
+
+```
+WRITE SIDE (per provider call, from the execution pipeline — cache hits excluded)
+   ResilientCachingProvider ──Record(source, elapsedMs)──► InMemoryStatsStore  (singleton, ConcurrentDictionary)
+        success OR failure alike                               ├─ cumulative totals   → OVERALL average
+                                                               └─ per-minute buckets  → RECENT-window average
+
+READ SIDE (AnomalyMonitor : BackgroundService — a PeriodicTimer built on the injected TimeProvider)
+   on start ───────────────────────────────► INF  "Anomaly monitor started: window/threshold/interval/minimum"
+   every IntervalSeconds (default 60s):
+     WindowSnapshot(WindowMinutes) ──reads──► InMemoryStatsStore
+     Evaluate(), per source — flag only when ALL hold:
+         overallAvg > 0                              (data exists / no divide-by-zero)
+         recentRequests ≥ MinimumRequests            (noise guard)
+         recentAvg > overallAvg × (1 + Threshold%/100)   (the "50% over" rule)
+            └─ flagged ─────────────────────────────► WRN  "Performance anomaly for {source}: recent {r}ms is {p}% over overall {o}ms (window {w}m)"
+     always, after the sweep ───────────────────────► DBG  "Anomaly check: N source(s) evaluated, M flagged"   (heartbeat)
+   on shutdown: stopping token cancels → loop ends quietly (OperationCanceledException swallowed)
+```
+
+Anomalies are **logged only** — no endpoint, no persistence, no external transport. The timer runs
+on `TimeProvider` so the whole rule is unit-testable without real clocks (`AnomalyMonitorTests`).
+
 ## 2. Solution / folder structure
 
 ```
